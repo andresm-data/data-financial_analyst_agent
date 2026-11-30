@@ -1,11 +1,15 @@
 """Pruebas del nodo `answer` con un modelo falso."""
+import pytest
 from langchain_core.messages import AIMessage
 
 from financial_analyst_agent.agent import answer as a
+from financial_analyst_agent.agent.errors import SQL_FAILED, failure, failure_answer, incomplete_note
 from financial_analyst_agent.rag.prompt import NO_ANSWER, SYSTEM_RULES
 
 SOURCE = {'company': 'Citigroup', 'fiscal_year': 2024, 'section': 'Risk Factors',
           'source_file': 'f.htm', 'label': 'Citigroup | FY2024 | Risk Factors', 'text': 'Rates may fall.'}
+
+SQL_ERROR = failure('query_sql', SQL_FAILED)
 
 
 class FakeLLM:
@@ -21,14 +25,15 @@ def test_prompt_reuses_rag_rules_unchanged():
     assert a.ANSWER_RULES.startswith(SYSTEM_RULES)
     assert 'US dollars' in a.ANSWER_RULES and '(financials table)' in a.ANSWER_RULES
     assert 'report the value from the SQL result' in a.ANSWER_RULES
+    assert 'Never recommend buying, selling or holding' in a.ANSWER_RULES
 
 
 def test_no_context_does_not_call_model():
     llm = FakeLLM()
     assert a.answer({'question': 'q', 'sources': [], 'rows': []}, llm=llm)['answer'] == a.NO_CONTEXT
     assert a.answer({'question': 'q', 'sql': 'SELECT 1', 'rows': []}, llm=llm)['answer'] == a.NO_ROWS
-    failed = a.answer({'question': 'q', 'rows': [], 'error': 'SQL error: boom'}, llm=llm)['answer']
-    assert failed.startswith(NO_ANSWER) and 'SQL error: boom' in failed
+    failed = a.answer({'question': 'q', 'rows': [], 'error': [SQL_ERROR]}, llm=llm)['answer']
+    assert failed == failure_answer([SQL_ERROR])
     assert llm.calls == []
 
 
@@ -43,8 +48,26 @@ def test_one_call_with_text_and_rows():
 
 
 def test_sql_error_with_text_adds_note():
-    out = a.answer({'question': 'q', 'sources': [SOURCE], 'rows': [], 'error': 'SQL error: boom'}, llm=FakeLLM())
-    assert out['answer'].endswith('SQL error: boom')
+    state = {'question': 'q', 'sources': [SOURCE], 'rows': [], 'error': [SQL_ERROR]}
+    assert a.answer(state, llm=FakeLLM())['answer'].endswith(f'\n\n{incomplete_note([SQL_ERROR])}')
+    # La nota también va si el modelo no supo responder.
+    assert a.answer(state, llm=FakeLLM(NO_ANSWER))['answer'] == f'{NO_ANSWER}\n\n{incomplete_note([SQL_ERROR])}'
+
+
+@pytest.mark.parametrize('reply, kept', [
+    ('Rates may fall (Citigroup | FY2024 | Risk Factors).', True),
+    ('In 2024, rates may fall.', True),
+    ('Net income was USD 12.7 billion.', False),                    # cifra fuera del contexto
+    ('The figure you gave, 99, is right.', False),                  # solo está en la pregunta
+    ('Rates may fall (financials table).', False),                  # no hubo filas
+    ('Rates may fall (Citigroup | FY2024 | Risk Factors > Made Up).', False),
+    ('Rates may fall (Goldman Sachs | FY2024 | Risk Factors).', False),
+])
+def test_partial_answer_never_shows_unsupported_figures_or_citations(reply, kept):
+    state = {'question': 'Was it 99?', 'sources': [SOURCE], 'error': [SQL_ERROR]}
+    out = a.answer(state, llm=FakeLLM(reply))['answer']
+    assert (reply in out) is kept
+    assert out.startswith(reply if kept else NO_ANSWER) and out.endswith(incomplete_note([SQL_ERROR]))
 
 
 def test_no_answer_is_normalized():

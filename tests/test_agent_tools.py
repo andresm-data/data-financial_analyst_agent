@@ -1,7 +1,9 @@
 """Pruebas de los nodos `retrieve_text` y `query_sql` sin Chroma ni modelo."""
+import pytest
 from langchain_core.documents import Document
 from langchain_core.runnables import RunnableLambda
 
+from financial_analyst_agent.agent.errors import DATABASE_DOWN, SQL_FAILED, SQL_UNSAFE, failure
 from financial_analyst_agent.agent.tools import query_sql, retrieve_text
 
 DOC = Document(
@@ -22,26 +24,29 @@ def test_retrieve_text_keeps_company_year_section_and_file():
     assert 'error' not in update and 'answer' not in update
 
 
-def test_retrieve_text_stores_error_instead_of_raising():
+def test_retrieve_text_raises_so_the_graph_can_retry():
     def boom(question):
         raise RuntimeError('chroma down')
 
-    update = retrieve_text({'question': 'q'}, retriever=RunnableLambda(boom))
-    assert update['sources'] == [] and 'chroma down' in update['error']
+    with pytest.raises(RuntimeError):
+        retrieve_text({'question': 'q'}, retriever=RunnableLambda(boom))
 
 
 def test_query_sql_exposes_sql_rows_and_error():
     ok = {'sql': 'SELECT 1', 'columns': ['x'], 'rows': [{'x': 1}], 'error': None, 'attempts': 1}
-    assert query_sql({'question': 'q'}, tool=lambda q: ok) == {
-        'sql': 'SELECT 1', 'rows': [{'x': 1}], 'error': None}
+    assert query_sql({'question': 'q'}, tool=lambda q: ok) == {'sql': 'SELECT 1', 'rows': [{'x': 1}]}
 
     bad = {'sql': 'DROP TABLE financials', 'columns': [], 'rows': [], 'error': 'UnsafeSQLError: no', 'attempts': 1}
     update = query_sql({'question': 'q'}, tool=lambda q: bad)
     assert update['rows'] == [] and update['sql'] == 'DROP TABLE financials'
-    assert update['error'] == 'SQL error: UnsafeSQLError: no'
+    assert update['error'] == [failure('query_sql', SQL_UNSAFE)]
 
 
-def test_query_sql_keeps_previous_rag_error():
-    bad = {'sql': 'x', 'columns': [], 'rows': [], 'error': 'boom', 'attempts': 3}
-    update = query_sql({'question': 'q', 'error': 'RAG error: down'}, tool=lambda q: bad)
-    assert update['error'] == 'RAG error: down | SQL error: boom'
+@pytest.mark.parametrize('error, reason', [
+    ('La consulta falló tras 3 intentos. Último error: BinderException: no column', SQL_FAILED),
+    ('La consulta falló tras 3 intentos. Último error: IOException: /home/x/finance.duckdb', DATABASE_DOWN),
+])
+def test_query_sql_hides_the_original_message(error, reason, caplog):
+    bad = {'sql': 'x', 'columns': [], 'rows': [], 'error': error, 'attempts': 3}
+    assert query_sql({'question': 'q'}, tool=lambda q: bad)['error'] == [failure('query_sql', reason)]
+    assert error in caplog.text

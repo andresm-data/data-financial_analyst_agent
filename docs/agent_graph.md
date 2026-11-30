@@ -2,8 +2,8 @@
 
 Planned LangGraph graph for the Financial Analyst Agent (design of 25 Nov). The
 compiled graph is under "Compiled graph" below. Solid arrows are fixed edges, dashed
-arrows are conditional edges, and each dashed label is the route name the
-classifier returns.
+arrows are conditional edges. Each dashed label is the route name the classifier
+returns, except `error` (added on 30 Nov), which is used when `classify` fails.
 
 ```mermaid
 flowchart TD
@@ -20,6 +20,7 @@ flowchart TD
     classify -. both .-> retrieve_text
     classify -. numbers .-> query_sql
     classify -. out_of_scope .-> refuse
+    classify -. error .-> answer
     retrieve_text -. text .-> answer
     retrieve_text -. both .-> query_sql
     query_sql --> answer
@@ -35,6 +36,10 @@ Routes: `text`, `numbers`, `both`, `out_of_scope`. The classifier must return th
 exact strings. `retrieve_text` has a conditional edge too: it goes to `query_sql`
 only when `route == "both"`, otherwise to `answer`.
 
+`error` is not a route: it is not in `ROUTES`, so the model cannot choose it. It is the
+edge `route_after_classify` takes when `classify` fails. That function checks the
+error first, because a failed `classify` leaves no route.
+
 ## Planned state
 
 | Field | Meaning |
@@ -46,7 +51,7 @@ only when `route == "both"`, otherwise to `answer`.
 | `sql` | The DuckDB query `query_sql` ran (after validation and any repair). |
 | `rows` | Rows returned by that query; empty on error or no match. |
 | `answer` | Final text written by `answer` or `refuse`. |
-| `error` | Tool failure message (RAG or SQL), or `None`; `answer` must report it, not hide it. |
+| `error` | List of node failures (`NodeFailure`: `node`, `cause`, `hint`), empty if nothing failed. LangGraph adds up the items from every node (`operator.add` reducer), so two failures on the `both` route are both kept. It only holds fixed, user-safe texts; exception details go to the log. `answer` must report them, not hide them. |
 
 ## Node to code mapping
 
@@ -58,17 +63,63 @@ compiles it once). The state is `AgentState` in
 |---|---|---|
 | `classify` | `src/financial_analyst_agent/agent/classifier.py`: `classify(state)` returns `route` and `route_reason`; `RouteDecision` and `ROUTES` in `src/financial_analyst_agent/agent/schemas.py` | Done (26 Nov, structured output with `json_schema`) |
 | `retrieve_text` | `src/financial_analyst_agent/agent/tools.py`: `retrieve_text(state)` uses the RAG chain's `default_retriever` (hybrid search + rerank, k=5) and writes `sources` (company, year, section, source file, text). It only retrieves; it does not answer | Done (27 Nov) |
-| `query_sql` | `src/financial_analyst_agent/agent/tools.py`: `query_sql(state)` calls `sql/tool.py` `answer_with_sql(question)` unchanged and writes `sql`, `rows` and `error` | Done (27 Nov) |
-| `answer` | `src/financial_analyst_agent/agent/answer.py`: `answer(state)` makes one model call with the 10-K excerpts and/or SQL rows. Rules: the RAG chain's strict `SYSTEM_RULES` unchanged, plus citing sources and US dollar units. Ends with a `Sources:` block built in code. With no context (or only an error) it returns a fixed message without calling the model | Done (27 Nov) |
-| `refuse` | `src/financial_analyst_agent/agent/graph.py`: `refuse(state)` returns the fixed `REFUSE_MESSAGE` | **Provisional until 30 Nov** (fixed short message; the real node is built that day) |
+| `query_sql` | `src/financial_analyst_agent/agent/tools.py`: `query_sql(state)` calls `sql/tool.py` `answer_with_sql(question)` unchanged and writes `sql`, `rows` and, if the tool returned an error, `error` | Done (27 Nov) |
+| `answer` | `src/financial_analyst_agent/agent/answer.py`: `answer(state)` makes one model call with the 10-K excerpts and/or SQL rows. Rules: the RAG chain's strict `SYSTEM_RULES` unchanged, plus citing sources and US dollar units. Ends with a `Sources:` block built in code. With no context (or only an error) it returns a fixed message without calling the model. One more rule: no investment advice. If one part failed, see "Errors and limits" | Done (27 Nov, errors and advice rule 30 Nov) |
+| `refuse` | `src/financial_analyst_agent/agent/refuse.py`: `refuse(state)` returns a fixed message (`refuse_message()`) without calling the model: no advice or predictions, plus an offer of facts. The metrics in the offer come from `config/metrics.yaml`. `route_reason` goes to the log only | Done (30 Nov) |
+
+`run_agent(question)` in `src/financial_analyst_agent/agent/run.py` is the only entry
+point: it applies the step limit and always returns a state with `answer`.
 
 All model calls use the local Ollama model through
 `src/financial_analyst_agent/llm.py` (`get_llm`). End-to-end check:
 `poetry run python scripts/try_agent_graph.py`.
 
+## Errors and limits
+
+Constants and the exception list are in `src/financial_analyst_agent/agent/limits.py`;
+error capture and user messages are in `errors.py`.
+
+- **Step limit.** `RECURSION_LIMIT = 10`; the longest route (`both`) uses 4 steps. On
+  `GraphRecursionError`, `run_agent` returns a fixed message.
+- **One retry.** `classify`, `retrieve_text`, `query_sql` and `answer` use LangGraph's
+  `RetryPolicy(max_attempts=2)`. Only temporary infrastructure failures are retried:
+
+  | Source | Retried |
+  |---|---|
+  | Ollama | `ConnectionError`, `TimeoutError`, httpx `TimeoutException`, `NetworkError` and `RemoteProtocolError`, and Ollama 5xx responses |
+  | Chroma | `chromadb.errors.InternalError` |
+  | DuckDB | `ConnectionException`, `IOException` |
+
+  Never retried: programming errors, output that cannot be parsed, missing files,
+  `UnsafeSQLError` and SQL errors. The SQL tool returns SQL errors (after its own 2
+  retries) instead of raising them. It also returns DuckDB errors raised while opening
+  the database, so those use its 3 attempts and are not retried by the graph.
+- **Ollama timeout.** `get_llm` (also used by the RAG and SQL chains) stops after 300 s
+  without data from Ollama, or 10 s without a connection. It limits the silence between
+  streamed tokens, not the whole call. On CPU, the longest wait for a first token was
+  92 s for `answer` and 130 s for a 2579-token prompt; a full 4096-token window is
+  estimated at about 205 s. With the retry, a node whose first model call hangs fails
+  after about 10 minutes.
+- **Error capture.** `guard` wraps those four nodes. It lets a retryable error through
+  while a retry is left, then stores the final error in `error`. LangGraph's
+  `error_handler` is not used: after it runs, the failed node's edges are not followed,
+  so the graph would end without reaching `answer`.
+- **Empty index.** Chroma creates a missing index folder without an error. When it
+  first opens the index, `retrieve_text` counts the chunks in the whole collection. If
+  there are none, it reports that the index is empty (no retry). A search with no
+  matches is not an error, for example when the year is not indexed.
+- **What `answer` does.** With no context and an error, it returns a fixed message and
+  does not call the model. If only one part failed, it answers with the rest and the
+  code adds a fixed note. In that case, the code also replaces the model's text with
+  "I do not know" if it has a figure, a `Company | FY | Section` citation or a
+  `financials table` citation that is not in the context.
+- **Model calls per question.** At most 5 without infrastructure failures (1 `classify`
+  + 3 SQL attempts + 1 `answer`). At most 10 in the worst case (2 + 6 + 2), when every
+  node fails on its last call and is retried. Failed calls are counted.
+
 ## Compiled graph
 
-Generated on 27 Nov with `build_graph().get_graph().draw_mermaid()`. The edges out of
+Generated on 30 Nov with `build_graph().get_graph().draw_mermaid()`. The edges out of
 `retrieve_text` use the route names as keys (`RETRIEVE_TARGETS`), so they carry the
 same `text` and `both` labels as the design:
 
@@ -87,6 +138,7 @@ graph TD;
 	answer(answer)
 	__end__([<p>__end__</p>]):::last
 	__start__ --> classify;
+	classify -. &nbsp;error&nbsp; .-> answer;
 	classify -. &nbsp;numbers&nbsp; .-> query_sql;
 	classify -. &nbsp;out_of_scope&nbsp; .-> refuse;
 	classify -. &nbsp;both&nbsp; .-> retrieve_text;
@@ -101,7 +153,8 @@ graph TD;
 ```
 
 Differences from the design above (drawing only; the behaviour matches the design
-and is tested in `tests/test_agent_graph.py`):
+and is tested in `tests/test_agent_graph.py`, which also checks that the Mermaid above
+matches the compiled graph):
 
 - `classify → retrieve_text` shows only the `both` label. The `text` and `both`
   routes go to the same node, and the drawing keeps one label per pair of nodes. This
@@ -113,8 +166,6 @@ and is tested in `tests/test_agent_graph.py`):
 - **Investment advice is out of scope.** Questions such as "Should I buy JPM stock?"
   are classified as `out_of_scope` and go to `refuse`. The agent reports what the
   10-K filings say; it does not recommend buying or selling.
-- **Tool failures reach `answer` with the error.** If `retrieve_text` or `query_sql`
-  fails (for example, the SQL is rejected as unsafe or still fails after retries),
-  the node writes the message to `error` and the graph continues to `answer`, which
-  says the figure could not be retrieved. The agent never fills the gap with made-up
-  numbers.
+- **Failures reach `answer` with the error.** If a node fails, it writes a fixed
+  message to `error`. The graph continues to `answer`, which says what failed and
+  never fills the gap with made-up numbers. A failed `classify` goes straight there.

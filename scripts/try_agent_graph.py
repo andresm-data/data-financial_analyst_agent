@@ -14,6 +14,7 @@ import time
 from pathlib import Path
 
 from financial_analyst_agent.agent.graph import build_graph
+from financial_analyst_agent.agent.limits import RECURSION_LIMIT
 
 QUESTIONS_CSV = Path(__file__).resolve().parents[1] / 'eval' / 'questions.csv'
 
@@ -42,10 +43,12 @@ def run(kind: str, question: str, usage: UsageCollector) -> dict:
     graph, state, order = build_graph(), {'question': question}, []
     usage.records.clear()
     start = time.perf_counter()
-    for update in graph.stream(state, stream_mode='updates'):
-        for node, values in update.items():
-            order.append(node)
-            state.update(values or {})
+    # `values` trae el estado ya unido por LangGraph (`error` es una lista con reductor).
+    for mode, data in graph.stream(state, {'recursion_limit': RECURSION_LIMIT}, stream_mode=['updates', 'values']):
+        if mode == 'updates':
+            order += data
+        else:
+            state = data
     seconds = time.perf_counter() - start
 
     print(f'\n=== [{kind}] {question}')

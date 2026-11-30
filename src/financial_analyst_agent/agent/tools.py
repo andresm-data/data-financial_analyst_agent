@@ -18,19 +18,22 @@ Uso rápido:
     poetry run python -m financial_analyst_agent.agent.tools sql "pregunta"
 """
 import json
+import logging
 import sys
 from functools import cache
 
 from langchain_core.documents import Document
 from langchain_core.runnables import Runnable
 
-from financial_analyst_agent.agent.errors import join_errors
+from financial_analyst_agent.agent.errors import failure_from_sql
 from financial_analyst_agent.agent.state import AgentState, Source
 from financial_analyst_agent.rag.chain import default_retriever
 from financial_analyst_agent.rag.prompt import source_label
 from financial_analyst_agent.rag.retrieval import K
 from financial_analyst_agent.rag.vectorstore import get_vectorstore
 from financial_analyst_agent.sql.tool import answer_with_sql
+
+logger = logging.getLogger(__name__)
 
 
 # =============================================================================
@@ -60,10 +63,14 @@ def retrieve_text(state: AgentState, retriever: Runnable | None = None) -> Agent
 
 
 def query_sql(state: AgentState, tool=None) -> AgentState:
-    """Nodo: genera y ejecuta el SQL; guarda `sql`, `rows` y `error`."""
+    """Nodo: genera y ejecuta el SQL; guarda `sql`, `rows` y, si falló, `error`."""
     result = (tool or answer_with_sql)(state['question'])
-    error = f"SQL error: {result['error']}" if result['error'] else None
-    return {'sql': result['sql'], 'rows': result['rows'], 'error': join_errors(state.get('error'), error)}
+    update: AgentState = {'sql': result['sql'], 'rows': result['rows']}
+    if result['error']:
+        logger.error('SQL tool failed after %s attempts: error=%s sql=%r',
+                     result.get('attempts'), result['error'], result['sql'])
+        update['error'] = [failure_from_sql(result['error'])]
+    return update
 
 
 # =============================================================================

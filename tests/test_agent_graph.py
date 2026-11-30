@@ -9,7 +9,7 @@ def fake_graph(route: str):
     return g.make_graph(
         classify_node=lambda s: {'route': route, 'route_reason': 'fake'},
         retrieve_node=lambda s: {'sources': []},
-        sql_node=lambda s: {'sql': 'SELECT 1', 'rows': [], 'error': None},
+        sql_node=lambda s: {'sql': 'SELECT 1', 'rows': []},
         answer_node=lambda s: {'answer': 'fake answer'},
     )
 

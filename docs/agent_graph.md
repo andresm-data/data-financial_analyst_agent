@@ -46,7 +46,7 @@ only when `route == "both"`, otherwise to `answer`.
 | `sql` | The DuckDB query `query_sql` ran (after validation and any repair). |
 | `rows` | Rows returned by that query; empty on error or no match. |
 | `answer` | Final text written by `answer` or `refuse`. |
-| `error` | Tool failure message (RAG or SQL), or `None`; `answer` must report it, not hide it. |
+| `error` | List of node failures (`NodeFailure`: `node`, `cause`, `hint`), empty if nothing failed. LangGraph adds up the items from every node (`operator.add` reducer), so two failures on the `both` route are both kept. It only holds fixed, user-safe texts; exception details go to the log. `answer` must report them, not hide them. |
 
 ## Node to code mapping
 

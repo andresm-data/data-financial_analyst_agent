@@ -5,6 +5,11 @@
     numbers:      query_sql -> answer -> END
     both:         retrieve_text -> query_sql -> answer -> END   (en secuencia)
     out_of_scope: refuse -> END
+    Si falla `classify`: answer -> END, con el error y sin llamar al modelo.
+
+Los nodos que llaman al modelo o a una herramienta reintentan una vez los
+fallos transitorios (`limits.RETRY_POLICY`) y guardan el error final en el
+estado (`errors.guard`). La entrada del agente es `run.run_agent`.
 
 `build_graph()` compila el grafo una sola vez. `make_graph()` deja cambiar los
 nodos por versiones falsas en las pruebas.
@@ -44,8 +49,14 @@ def refuse(state: AgentState) -> AgentState:
     return {'answer': REFUSE_MESSAGE}
 
 
+# Salidas de `classify`: las rutas y, si el clasificador falló, `answer`. La
+# clave `error` no es una ruta: no está en `ROUTES` y el modelo no puede elegirla.
+CLASSIFY_TARGETS: dict[str, str] = {**ROUTE_TARGETS, 'error': 'answer'}
+
+
 def route_after_classify(state: AgentState) -> str:
-    return state['route']
+    """Primero el error: si `classify` falló no hay ruta y se va a `answer`."""
+    return 'error' if state.get('error') else state['route']
 
 
 # Salidas de `retrieve_text`, con el nombre de la ruta como clave para que el
@@ -72,14 +83,14 @@ def make_graph(
     """Construye y compila el grafo con los nodos dados."""
     check_routes()
     graph = StateGraph(AgentState)
-    graph.add_node('classify', classify_node, retry_policy=RETRY_POLICY)
+    graph.add_node('classify', guard('classify', classify_node), retry_policy=RETRY_POLICY)
     graph.add_node('retrieve_text', guard('retrieve_text', retrieve_node), retry_policy=RETRY_POLICY)
     graph.add_node('query_sql', guard('query_sql', sql_node), retry_policy=RETRY_POLICY)
     graph.add_node('refuse', refuse_node)
-    graph.add_node('answer', answer_node, retry_policy=RETRY_POLICY)
+    graph.add_node('answer', guard('answer', answer_node), retry_policy=RETRY_POLICY)
 
     graph.add_edge(START, 'classify')
-    graph.add_conditional_edges('classify', route_after_classify, ROUTE_TARGETS)
+    graph.add_conditional_edges('classify', route_after_classify, CLASSIFY_TARGETS)
     graph.add_conditional_edges('retrieve_text', route_after_retrieve, RETRIEVE_TARGETS)
     graph.add_edge('query_sql', 'answer')
     graph.add_edge('answer', END)

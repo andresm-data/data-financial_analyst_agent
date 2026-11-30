@@ -3,7 +3,8 @@
 `total=False`: cada nodo devuelve solo los campos que escribe, y LangGraph los
 une al estado. Los campos son los de la tabla "Planned state" del diseño.
 """
-from typing import Any, TypedDict
+import operator
+from typing import Annotated, Any, TypedDict
 
 
 class Source(TypedDict):
@@ -17,6 +18,14 @@ class Source(TypedDict):
     text: str
 
 
+class NodeFailure(TypedDict):
+    """Fallo de un nodo, con textos fijos que se pueden mostrar al usuario."""
+
+    node: str
+    cause: str          # qué falló
+    hint: str           # qué puede hacer el usuario
+
+
 class AgentState(TypedDict, total=False):
     question: str
     route: str
@@ -25,4 +34,5 @@ class AgentState(TypedDict, total=False):
     sql: str | None
     rows: list[dict[str, Any]]
     answer: str
-    error: str | None
+    # Lista con reductor: LangGraph suma los fallos de cada nodo y no se pierde ninguno.
+    error: Annotated[list[NodeFailure], operator.add]

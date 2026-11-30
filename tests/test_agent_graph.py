@@ -1,4 +1,6 @@
 """Pruebas del grafo del agente con nodos falsos (sin Ollama, Chroma ni DuckDB)."""
+from pathlib import Path
+
 import pytest
 
 from financial_analyst_agent.agent import graph as g
@@ -54,3 +56,15 @@ def test_retrieve_text_edges_use_route_names():
     mermaid = g.build_graph().get_graph().draw_mermaid()
     assert 'retrieve_text -. &nbsp;both&nbsp; .-> query_sql' in mermaid
     assert 'retrieve_text -. &nbsp;text&nbsp; .-> answer' in mermaid
+
+
+def test_failed_classify_goes_to_answer_before_reading_the_route():
+    assert g.route_after_classify({'error': [{'node': 'classify'}]}) == 'error'
+    assert g.route_after_classify({'error': [], 'route': 'text'}) == 'text'
+    assert g.CLASSIFY_TARGETS['error'] == 'answer' and 'error' not in ROUTES
+
+
+def test_doc_mermaid_matches_the_compiled_graph():
+    doc = (Path(__file__).resolve().parents[1] / 'docs' / 'agent_graph.md').read_text(encoding='utf-8')
+    mermaid = g.build_graph().get_graph().draw_mermaid().strip()
+    assert f'```mermaid\n{mermaid}\n```' in doc

@@ -104,6 +104,10 @@ error capture and user messages are in `errors.py`.
   while a retry is left, then stores the final error in `error`. LangGraph's
   `error_handler` is not used: after it runs, the failed node's edges are not followed,
   so the graph would end without reaching `answer`.
+- **Empty index.** Chroma creates a missing index folder without an error. When it
+  first opens the index, `retrieve_text` counts the chunks in the whole collection. If
+  there are none, it reports that the index is empty (no retry). A search with no
+  matches is not an error, for example when the year is not indexed.
 - **What `answer` does.** With no context and an error, it returns a fixed message and
   does not call the model. If only one part failed, it answers with the rest and the
   code adds a fixed note. In that case, the code also replaces the model's text with

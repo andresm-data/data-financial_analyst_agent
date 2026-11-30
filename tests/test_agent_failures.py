@@ -10,15 +10,22 @@ import chromadb.errors
 import duckdb
 import httpx
 import pytest
+from langchain_core.documents import Document
+from langchain_core.embeddings import DeterministicFakeEmbedding
 from langchain_core.messages import AIMessage
 from langchain_core.runnables import RunnableLambda
 
+from financial_analyst_agent.agent import answer as answer_module
 from financial_analyst_agent.agent import errors as e
+from financial_analyst_agent.agent import tools
 from financial_analyst_agent.agent.run import run_agent
+from financial_analyst_agent.rag.chain import get_retriever
+from financial_analyst_agent.rag.vectorstore import get_vectorstore
 from financial_analyst_agent.sql import db
 from financial_analyst_agent.sql.tool import answer_with_sql
 from tests.conftest import ALWAYS, Flaky
 
+REAL_TEXT_RETRIEVER = tools.text_retriever  # la fixture `mocks` lo sustituye
 SECRET = '/home/someone/data/private token=abc123'
 
 
@@ -146,3 +153,66 @@ def test_answer_model_fails_keeps_every_error(mocks):
     assert [f['node'] for f in state['error']] == ['query_sql', 'answer']
     assert state['answer'] == e.failure_answer(state['error'])
     assert fakes['llm'].calls == 2
+
+
+# =============================================================================
+@pytest.fixture
+def temp_index(mocks, monkeypatch, tmp_path):
+    """`text_retriever` real sobre un índice temporal que aún no existe (sin reranker)."""
+    def open_store():
+        return get_vectorstore(tmp_path / 'missing_index', DeterministicFakeEmbedding(size=8))
+
+    def install(route):
+        fakes = mocks(route)
+        monkeypatch.setattr(tools, 'text_retriever', REAL_TEXT_RETRIEVER)
+        return fakes, open_store
+
+    monkeypatch.setattr(tools, 'get_vectorstore', open_store)
+    monkeypatch.setattr(tools, 'default_retriever', get_retriever)
+    REAL_TEXT_RETRIEVER.cache_clear()
+    yield install
+    REAL_TEXT_RETRIEVER.cache_clear()
+
+
+def add_chunk(store) -> None:
+    metadata = {'company': 'Citigroup', 'ticker': 'C', 'fiscal_year': 2024, 'section': 'risk_factors',
+                'section_title': 'Risk Factors', 'source_file': 'f.htm', 'chunk_id': 'C_2024_rf_0000'}
+    store.add_documents([Document('Storms could disrupt our operations.', metadata=metadata)],
+                        ids=['C_2024_rf_0000'])
+
+
+def test_empty_index_is_reported_and_works_after_indexing(temp_index):
+    fakes, open_store = temp_index('text')
+    state = ask('empty index (text)')
+    assert state['error'] == [e.failure('retrieve_text', e.INDEX_EMPTY)]
+    assert state['answer'] == e.failure_answer(state['error'])
+    assert fakes['llm'].calls == 0
+
+    add_chunk(open_store())  # el error no quedó en la caché
+    state = ask('same process, after indexing (text)')
+    assert not state['error'] and state['answer'].startswith('Storms')
+
+
+def test_empty_index_on_both_route_still_answers_with_sql(temp_index, monkeypatch):
+    temp_index('both')
+    reply = RunnableLambda(lambda m: AIMessage('The value is 1.5 (financials table).'))
+    monkeypatch.setattr(answer_module, 'answer_llm', lambda: reply)
+    state = ask('empty index, query_sql works (both)')
+    assert state['answer'].startswith('The value is 1.5')
+    assert state['answer'].endswith(e.incomplete_note([e.failure('retrieve_text', e.INDEX_EMPTY)]))
+
+
+def test_year_that_is_not_indexed_is_not_an_error(temp_index):
+    _, open_store = temp_index('text')
+    add_chunk(open_store())
+    state = run_agent('What are the risks of Citigroup in 2011?')
+    assert not state['error'] and state['sources'] == []
+    assert state['answer'] == answer_module.NO_CONTEXT
+
+
+def test_empty_index_is_not_retried(temp_index, monkeypatch):
+    _, open_store = temp_index('text')
+    opened = []
+    monkeypatch.setattr(tools, 'get_vectorstore', lambda: opened.append(1) or open_store())
+    run_agent('q')
+    assert len(opened) == 1

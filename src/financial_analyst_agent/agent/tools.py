@@ -25,7 +25,7 @@ from functools import cache
 from langchain_core.documents import Document
 from langchain_core.runnables import Runnable
 
-from financial_analyst_agent.agent.errors import failure_from_sql
+from financial_analyst_agent.agent.errors import EmptyIndexError, failure_from_sql
 from financial_analyst_agent.agent.state import AgentState, Source
 from financial_analyst_agent.rag.chain import default_retriever
 from financial_analyst_agent.rag.prompt import source_label
@@ -39,8 +39,17 @@ logger = logging.getLogger(__name__)
 # =============================================================================
 @cache
 def text_retriever() -> Runnable:
-    """Retriever de la cadena RAG (k=5), creado una vez: carga Chroma y el reranker."""
-    return default_retriever(get_vectorstore())
+    """Retriever de la cadena RAG (k=5), creado una vez: carga Chroma y el reranker.
+
+    Si falta la carpeta del índice, `get_vectorstore` la crea vacía y sin
+    avisar. Por eso se cuenta la colección entera: una búsqueda sin resultados
+    no basta, porque también ocurre si el año no está indexado. El error no
+    queda en la caché: tras crear el índice, la siguiente pregunta funciona.
+    """
+    store = get_vectorstore()
+    if store._collection.count() == 0:
+        raise EmptyIndexError('The Chroma collection is empty; run `index_chunks`')
+    return default_retriever(store)
 
 
 def to_source(doc: Document) -> Source:

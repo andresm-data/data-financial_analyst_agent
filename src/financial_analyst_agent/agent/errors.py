@@ -34,6 +34,8 @@ MODEL_DOWN = ('the local model (Ollama) did not respond',
               'Check that Ollama is running, then try again.')
 INDEX_DOWN = ('the 10-K search index is not available',
               'Check that the index has been built, then try again.')
+INDEX_EMPTY = ('the 10-K search index is empty',
+               'Build it with `poetry run index_chunks`, then try again.')
 DATABASE_DOWN = ('the financials database could not be opened',
                  'Check that the financial data has been loaded, then try again.')
 SQL_FAILED = ('no valid query was found after several attempts',
@@ -48,6 +50,10 @@ LAST_ERROR = 'Último error: '  # prefijo de `answer_with_sql` al agotar los int
 DATABASE_ERROR_NAMES = tuple(cls.__name__ for cls in DUCKDB_ERRORS)
 
 
+class EmptyIndexError(RuntimeError):
+    """La colección de Chroma no tiene chunks. No es transitorio: no se reintenta."""
+
+
 # =============================================================================
 def failure(node: str, reason: tuple[str, str]) -> NodeFailure:
     return NodeFailure(node=node, cause=reason[0], hint=reason[1])
@@ -55,6 +61,8 @@ def failure(node: str, reason: tuple[str, str]) -> NodeFailure:
 
 def failure_from_exception(node: str, exc: Exception) -> NodeFailure:
     """Texto fijo según el nodo y el tipo de excepción, sin el mensaje original."""
+    if isinstance(exc, EmptyIndexError):
+        return failure(node, INDEX_EMPTY)
     if isinstance(exc, CHROMA_ERRORS) or (node == 'retrieve_text' and is_transient(exc)):
         return failure(node, INDEX_DOWN)
     if isinstance(exc, DUCKDB_ERRORS) or (node == 'query_sql' and isinstance(exc, FileNotFoundError)):

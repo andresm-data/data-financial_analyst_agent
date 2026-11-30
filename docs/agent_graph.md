@@ -94,6 +94,12 @@ error capture and user messages are in `errors.py`.
   `UnsafeSQLError` and SQL errors. The SQL tool returns SQL errors (after its own 2
   retries) instead of raising them. It also returns DuckDB errors raised while opening
   the database, so those use its 3 attempts and are not retried by the graph.
+- **Ollama timeout.** `get_llm` (also used by the RAG and SQL chains) stops after 300 s
+  without data from Ollama, or 10 s without a connection. It limits the silence between
+  streamed tokens, not the whole call. On CPU, the longest wait for a first token was
+  92 s for `answer` and 130 s for a 2579-token prompt; a full 4096-token window is
+  estimated at about 205 s. With the retry, a node whose first model call hangs fails
+  after about 10 minutes.
 - **Error capture.** `guard` wraps those four nodes. It lets a retryable error through
   while a retry is left, then stores the final error in `error`. LangGraph's
   `error_handler` is not used: after it runs, the failed node's edges are not followed,

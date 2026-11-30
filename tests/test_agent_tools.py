@@ -1,4 +1,5 @@
 """Pruebas de los nodos `retrieve_text` y `query_sql` sin Chroma ni modelo."""
+import pytest
 from langchain_core.documents import Document
 from langchain_core.runnables import RunnableLambda
 
@@ -22,12 +23,12 @@ def test_retrieve_text_keeps_company_year_section_and_file():
     assert 'error' not in update and 'answer' not in update
 
 
-def test_retrieve_text_stores_error_instead_of_raising():
+def test_retrieve_text_raises_so_the_graph_can_retry():
     def boom(question):
         raise RuntimeError('chroma down')
 
-    update = retrieve_text({'question': 'q'}, retriever=RunnableLambda(boom))
-    assert update['sources'] == [] and 'chroma down' in update['error']
+    with pytest.raises(RuntimeError):
+        retrieve_text({'question': 'q'}, retriever=RunnableLambda(boom))
 
 
 def test_query_sql_exposes_sql_rows_and_error():

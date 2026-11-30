@@ -9,8 +9,9 @@ estado. Reutilizan el código existente sin cambiarlo:
 - `query_sql` usa `sql.tool.answer_with_sql` (validador, solo lectura y
   reintentos) y guarda por separado el SQL ejecutado, las filas y el error.
 
-Si una herramienta falla, el mensaje va a `error` y el grafo sigue; el manejo
-completo de errores llega el 30 de noviembre.
+Los nodos no capturan excepciones: el grafo reintenta una vez los fallos
+transitorios y `errors.guard` guarda el error final en el estado. Los errores
+de SQL no son excepciones: la herramienta los devuelve tras sus reintentos.
 
 Uso rápido:
     poetry run python -m financial_analyst_agent.agent.tools text "pregunta"
@@ -23,6 +24,7 @@ from functools import cache
 from langchain_core.documents import Document
 from langchain_core.runnables import Runnable
 
+from financial_analyst_agent.agent.errors import join_errors
 from financial_analyst_agent.agent.state import AgentState, Source
 from financial_analyst_agent.rag.chain import default_retriever
 from financial_analyst_agent.rag.prompt import source_label
@@ -50,30 +52,16 @@ def to_source(doc: Document) -> Source:
     )
 
 
-def join_errors(*errors: str | None) -> str | None:
-    """Une los errores de varios nodos (ruta `both`) sin perder ninguno."""
-    found = [e for e in errors if e]
-    return ' | '.join(found) if found else None
-
-
 # =============================================================================
 def retrieve_text(state: AgentState, retriever: Runnable | None = None) -> AgentState:
     """Nodo: recupera los 5 chunks más relevantes y los guarda en `sources`."""
-    try:
-        docs = (retriever or text_retriever()).invoke(state['question'])[:K]
-    except Exception as exc:  # p. ej. Chroma no disponible
-        return {'sources': [], 'error': join_errors(state.get('error'), f'RAG error: {type(exc).__name__}: {exc}')}
+    docs = (retriever or text_retriever()).invoke(state['question'])[:K]
     return {'sources': [to_source(doc) for doc in docs]}
 
 
-def query_sql(state: AgentState, tool=answer_with_sql) -> AgentState:
+def query_sql(state: AgentState, tool=None) -> AgentState:
     """Nodo: genera y ejecuta el SQL; guarda `sql`, `rows` y `error`."""
-    try:
-        result = tool(state['question'])
-    except Exception as exc:  # p. ej. Ollama o la base no disponibles
-        return {'sql': None, 'rows': [],
-                'error': join_errors(state.get('error'), f'SQL error: {type(exc).__name__}: {exc}')}
-
+    result = (tool or answer_with_sql)(state['question'])
     error = f"SQL error: {result['error']}" if result['error'] else None
     return {'sql': result['sql'], 'rows': result['rows'], 'error': join_errors(state.get('error'), error)}
 

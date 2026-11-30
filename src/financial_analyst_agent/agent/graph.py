@@ -16,6 +16,8 @@ from langgraph.graph.state import CompiledStateGraph
 
 from financial_analyst_agent.agent.answer import answer
 from financial_analyst_agent.agent.classifier import classify
+from financial_analyst_agent.agent.errors import guard
+from financial_analyst_agent.agent.limits import RETRY_POLICY
 from financial_analyst_agent.agent.schemas import ROUTES
 from financial_analyst_agent.agent.state import AgentState
 from financial_analyst_agent.agent.tools import query_sql, retrieve_text
@@ -70,11 +72,11 @@ def make_graph(
     """Construye y compila el grafo con los nodos dados."""
     check_routes()
     graph = StateGraph(AgentState)
-    graph.add_node('classify', classify_node)
-    graph.add_node('retrieve_text', retrieve_node)
-    graph.add_node('query_sql', sql_node)
+    graph.add_node('classify', classify_node, retry_policy=RETRY_POLICY)
+    graph.add_node('retrieve_text', guard('retrieve_text', retrieve_node), retry_policy=RETRY_POLICY)
+    graph.add_node('query_sql', guard('query_sql', sql_node), retry_policy=RETRY_POLICY)
     graph.add_node('refuse', refuse_node)
-    graph.add_node('answer', answer_node)
+    graph.add_node('answer', answer_node, retry_policy=RETRY_POLICY)
 
     graph.add_edge(START, 'classify')
     graph.add_conditional_edges('classify', route_after_classify, ROUTE_TARGETS)

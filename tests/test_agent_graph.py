@@ -2,6 +2,7 @@
 import pytest
 
 from financial_analyst_agent.agent import graph as g
+from financial_analyst_agent.agent.refuse import refuse_message
 from financial_analyst_agent.agent.schemas import ROUTES
 
 
@@ -38,7 +39,7 @@ def test_route_visits_expected_nodes(route, expected):
 
 def test_refuse_is_fixed_message():
     state = fake_graph('out_of_scope').invoke({'question': 'Should I buy?'})
-    assert state['answer'] == g.REFUSE_MESSAGE
+    assert state['answer'] == refuse_message()
 
 
 def test_build_graph_compiles_once():

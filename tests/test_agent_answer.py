@@ -25,6 +25,7 @@ def test_prompt_reuses_rag_rules_unchanged():
     assert a.ANSWER_RULES.startswith(SYSTEM_RULES)
     assert 'US dollars' in a.ANSWER_RULES and '(financials table)' in a.ANSWER_RULES
     assert 'report the value from the SQL result' in a.ANSWER_RULES
+    assert 'Never recommend buying, selling or holding' in a.ANSWER_RULES
 
 
 def test_no_context_does_not_call_model():

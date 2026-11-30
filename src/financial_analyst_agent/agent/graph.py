@@ -23,6 +23,7 @@ from financial_analyst_agent.agent.answer import answer
 from financial_analyst_agent.agent.classifier import classify
 from financial_analyst_agent.agent.errors import guard
 from financial_analyst_agent.agent.limits import RETRY_POLICY
+from financial_analyst_agent.agent.refuse import refuse
 from financial_analyst_agent.agent.schemas import ROUTES
 from financial_analyst_agent.agent.state import AgentState
 from financial_analyst_agent.agent.tools import query_sql, retrieve_text
@@ -35,20 +36,8 @@ ROUTE_TARGETS: dict[str, str] = {
     'out_of_scope': 'refuse',
 }
 
-# PROVISIONAL hasta el 30 de noviembre: mensaje fijo. El nodo `refuse`
-# definitivo (con el motivo del rechazo) se construye ese día.
-REFUSE_MESSAGE = (
-    'I can only answer questions about the banks\' 10-K annual reports and their yearly '
-    'figures. I cannot give investment advice, predict prices or run that request.'
-)
-
 
 # =============================================================================
-def refuse(state: AgentState) -> AgentState:
-    """Nodo PROVISIONAL (hasta el 30 Nov): devuelve siempre el mismo mensaje corto."""
-    return {'answer': REFUSE_MESSAGE}
-
-
 # Salidas de `classify`: las rutas y, si el clasificador falló, `answer`. La
 # clave `error` no es una ruta: no está en `ROUTES` y el modelo no puede elegirla.
 CLASSIFY_TARGETS: dict[str, str] = {**ROUTE_TARGETS, 'error': 'answer'}

@@ -3,7 +3,7 @@
 Las preguntas NO vienen de `eval/questions.csv` ni se añaden ahí: el
 enrutamiento se mide el 1 Dic con las 40 preguntas y la prueba completa es el
 7 Dic. Aparte, sin contarla, se comprueba que una pregunta de consejo de
-inversión llega al nodo `refuse` provisional.
+inversión llega al nodo `refuse`.
 
 Uso: `poetry run python scripts/try_agent_graph.py`
 """

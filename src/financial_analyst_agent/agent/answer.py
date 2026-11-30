@@ -2,9 +2,9 @@
 
 Hace una sola llamada al modelo con todo el contexto disponible. Las reglas
 son las del prompt estricto de la cadena RAG (`rag.prompt.SYSTEM_RULES`, sin
-cambiarlo) más cuatro reglas: citar las fuentes, las unidades, responder las dos partes y,
-si la cifra está en la tabla y en el texto, usar la de la tabla (la que se
-compara en la evaluación). El modelo de 3B no siempre cumple esta última regla
+cambiarlo) más cinco reglas: citar las fuentes, las unidades, responder las dos partes, no
+dar consejo de inversión y, si la cifra está en la tabla y en el texto, usar la
+de la tabla (la que se compara en la evaluación). El modelo de 3B no siempre cumple esta última regla
 (copia la cifra redondeada del 10-K), así que cuando hay texto y filas a la vez
 el código añade las cifras de la tabla como valor de referencia.
 
@@ -53,7 +53,8 @@ MAX_PROMPT_ROWS = 20
 EXTRA_RULES = """6. After each fact taken from a 10-K excerpt, cite the header of that excerpt, for example (Goldman Sachs | FY2024 | Risk Factors).
 7. Figures from the SQL result are in US dollars; a column ending in _usd_bn is in billions of US dollars. Write them as "USD <value> billion" with the value copied exactly, without rounding, and cite them as (financials table), never as a 10-K section.
 8. If the question asks for a figure and an explanation, answer both parts, each only from its own context.
-9. If the SQL result and a 10-K excerpt both give the asked figure, report the value from the SQL result."""
+9. If the SQL result and a 10-K excerpt both give the asked figure, report the value from the SQL result.
+10. Only state facts from the context. Never recommend buying, selling or holding a stock or choosing a bank, and never predict prices. If the question also asks for advice, answer only the factual part."""
 
 ANSWER_RULES = f'{SYSTEM_RULES}\n{EXTRA_RULES}'
 

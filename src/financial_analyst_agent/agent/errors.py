@@ -8,10 +8,14 @@ aristas del nodo que falló, y el grafo terminaría sin pasar por `answer`.
 
 El estado solo guarda textos fijos (`NodeFailure`): el mensaje de la excepción
 puede traer rutas o datos internos, así que va únicamente al log.
+
+`guard` nunca captura `GraphInterrupt`, la excepción con la que `interrupt()`
+pausa el grafo. LangGraph tampoco la reintenta.
 """
 import logging
 from collections.abc import Callable
 
+from langgraph.errors import GraphBubbleUp
 from langgraph.runtime import Runtime
 
 from financial_analyst_agent.agent.limits import (
@@ -42,6 +46,9 @@ SQL_FAILED = ('no valid query was found after several attempts',
               'Try rephrasing the question with the bank, the metric and the year.')
 SQL_UNSAFE = ('the generated query was rejected by the safety checks',
               'Ask for a figure by bank, metric and year.')
+# No es un fallo técnico, pero `answer` lo explica por el mismo camino.
+NOT_APPROVED = ('it was not approved',
+                'To run it, ask the question again and reply "yes" when asked for approval.')
 UNCLEAR = ('the type of question could not be determined', 'Try rephrasing the question.')
 UNEXPECTED = ('an unexpected error occurred',
               'Try again; if it keeps failing, check the application log.')
@@ -86,7 +93,8 @@ def failure_from_sql(error: str) -> NodeFailure:
 
 # =============================================================================
 def describe(item: NodeFailure) -> str:
-    return f"The {TOOL_LABELS[item['node']]} failed: {item['cause']}. {item['hint']}"
+    result = 'was not run' if item['cause'] == NOT_APPROVED[0] else 'failed'
+    return f"The {TOOL_LABELS[item['node']]} {result}: {item['cause']}. {item['hint']}"
 
 
 def failure_answer(failures: list[NodeFailure]) -> str:
@@ -106,6 +114,8 @@ def guard(name: str, node: Callable[[AgentState], AgentState]) -> Callable:
     def run(state: AgentState, runtime: Runtime) -> AgentState:
         try:
             return node(state)
+        except GraphBubbleUp:  # `interrupt()` (GraphInterrupt): es una pausa, no un error
+            raise
         except Exception as exc:
             attempt = runtime.execution_info.node_attempt
             if is_transient(exc) and attempt < MAX_ATTEMPTS:

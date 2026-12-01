@@ -45,6 +45,7 @@ error first, because a failed `classify` leaves no route.
 | Field | Meaning |
 |---|---|
 | `question` | The user's question, as asked. |
+| `require_sql_approval` | Whether `query_sql` must ask for approval, set by `run_agent`. It is in the state, so it is saved in the checkpoint and not lost on resume. |
 | `route` | One of `text`, `numbers`, `both`, `out_of_scope`, set by `classify`. |
 | `route_reason` | One sentence from `classify` on why it chose the route, for debugging and evaluation. |
 | `sources` | Cited 10-K chunks (company, year, section) from `retrieve_text`; empty if none. |
@@ -63,12 +64,13 @@ compiles it once). The state is `AgentState` in
 |---|---|---|
 | `classify` | `src/financial_analyst_agent/agent/classifier.py`: `classify(state)` returns `route` and `route_reason`; `RouteDecision` and `ROUTES` in `src/financial_analyst_agent/agent/schemas.py` | Done (26 Nov, structured output with `json_schema`) |
 | `retrieve_text` | `src/financial_analyst_agent/agent/tools.py`: `retrieve_text(state)` uses the RAG chain's `default_retriever` (hybrid search + rerank, k=5) and writes `sources` (company, year, section, source file, text). It only retrieves; it does not answer | Done (27 Nov) |
-| `query_sql` | `src/financial_analyst_agent/agent/tools.py`: `query_sql(state)` calls `sql/tool.py` `answer_with_sql(question)` unchanged and writes `sql`, `rows` and, if the tool returned an error, `error` | Done (27 Nov) |
+| `query_sql` | `src/financial_analyst_agent/agent/tools.py`: `query_sql(state)` calls `sql/tool.py` `answer_with_sql(question)` unchanged and writes `sql`, `rows` and, if the tool returned an error, `error`. Before anything else, it asks for approval if it is turned on (see "Human approval") | Done (27 Nov, approval 1 Dec) |
 | `answer` | `src/financial_analyst_agent/agent/answer.py`: `answer(state)` makes one model call with the 10-K excerpts and/or SQL rows. Rules: the RAG chain's strict `SYSTEM_RULES` unchanged, plus citing sources and US dollar units. Ends with a `Sources:` block built in code. With no context (or only an error) it returns a fixed message without calling the model. One more rule: no investment advice. If one part failed, see "Errors and limits" | Done (27 Nov, errors and advice rule 30 Nov) |
 | `refuse` | `src/financial_analyst_agent/agent/refuse.py`: `refuse(state)` returns a fixed message (`refuse_message()`) without calling the model: no advice or predictions, plus an offer of facts. The metrics in the offer come from `config/metrics.yaml`. `route_reason` goes to the log only | Done (30 Nov) |
 
-`run_agent(question)` in `src/financial_analyst_agent/agent/run.py` is the only entry
-point: it applies the step limit and always returns a state with `answer`.
+`run_agent(question)` in `src/financial_analyst_agent/agent/run.py` is the entry
+point. It applies the step limit and returns the final state with `answer`, or asks for
+approval. `resume_agent(thread_id, decision)` continues a paused run (see "Human approval").
 
 All model calls use the local Ollama model through
 `src/financial_analyst_agent/llm.py` (`get_llm`). End-to-end check:
@@ -116,6 +118,45 @@ error capture and user messages are in `errors.py`.
 - **Model calls per question.** At most 5 without infrastructure failures (1 `classify`
   + 3 SQL attempts + 1 `answer`). At most 10 in the worst case (2 + 6 + 2), when every
   node fails on its last call and is retried. Failed calls are counted.
+
+## Human approval
+
+Optional, and off by default: `require_sql_approval: false` in
+`src/financial_analyst_agent/config/agent.yaml`. Runs of the 40 questions are
+unattended. `run_agent(question, require_sql_approval=True)` overrides it for one run.
+The code is in `src/financial_analyst_agent/agent/approval.py`.
+
+- **Where it pauses.** `query_sql` calls `interrupt()` first, before any model call or
+  SQL. On resume, LangGraph runs the node again from the start. A pause after the SQL
+  was generated could run a different query from the approved one. On the `both` route,
+  `retrieve_text` has already finished and is not repeated.
+- **Contract.** When paused, `run_agent` returns `status` (`"needs_approval"`),
+  `thread_id`, `question` and `message`, with no `answer`. Otherwise it returns the final
+  state, with no `status`. Each run has its own `thread_id`.
+- **Resume.** `resume_agent(thread_id, decision)` uses `Command(resume=...)`. Only "yes"
+  approves (any case, outer spaces ignored); anything else rejects. The decision is sent
+  as "yes" or "no", because LangGraph gives `None` and dictionaries a special meaning.
+  If no approval is pending for that id, it returns a fixed message and runs nothing:
+  with an unknown id, LangGraph would start a new, empty run.
+- **If rejected.** The SQL tool is not called. `query_sql` adds an item to `error`, and
+  `answer` says that the query was not run because it was not approved. On the `both`
+  route it still answers from the text, with that note.
+- **Exceptions.** `interrupt()` pauses by raising `GraphInterrupt`, a subclass of
+  `Exception`. `guard` re-raises it (`except GraphBubbleUp`) before its general
+  `except`, and it is never retried. A retry after a "yes" keeps the approval.
+- **Direct use of the graph.** `build_graph()` needs a `thread_id` in the config. If the
+  state has no `require_sql_approval`, `query_sql` reads `agent.yaml`.
+
+Limitations:
+
+- The pause approves the intention, not the query: **the SQL is not shown**, because it
+  is generated after approval. The validator and the read-only connection still apply.
+- `MemorySaver` keeps every checkpoint in memory while the process is alive. Paused runs
+  are lost when it stops, they cannot be resumed from another process, and memory grows
+  with each question.
+
+`tests/test_agent_approval.py` covers this with mocks. To check it with the real model:
+`poetry run python scripts/try_agent_approval.py`.
 
 ## Compiled graph
 

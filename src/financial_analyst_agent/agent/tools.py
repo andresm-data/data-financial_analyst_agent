@@ -9,6 +9,9 @@ estado. Reutilizan el código existente sin cambiarlo:
 - `query_sql` usa `sql.tool.answer_with_sql` (validador, solo lectura y
   reintentos) y guarda por separado el SQL ejecutado, las filas y el error.
 
+- Antes de todo eso, `query_sql` pide la aprobación humana si está activada
+  (`approval.sql_approved`). Sin aprobación no se llama a la herramienta.
+
 Los nodos no capturan excepciones: el grafo reintenta una vez los fallos
 transitorios y `errors.guard` guarda el error final en el estado. Los errores
 de SQL no son excepciones: la herramienta los devuelve tras sus reintentos.
@@ -25,7 +28,10 @@ from functools import cache
 from langchain_core.documents import Document
 from langchain_core.runnables import Runnable
 
-from financial_analyst_agent.agent.errors import EmptyIndexError, failure_from_sql
+from financial_analyst_agent.agent.approval import sql_approved
+from financial_analyst_agent.agent.errors import (
+    NOT_APPROVED, EmptyIndexError, failure, failure_from_sql,
+)
 from financial_analyst_agent.agent.state import AgentState, Source
 from financial_analyst_agent.rag.chain import default_retriever
 from financial_analyst_agent.rag.prompt import source_label
@@ -72,7 +78,14 @@ def retrieve_text(state: AgentState, retriever: Runnable | None = None) -> Agent
 
 
 def query_sql(state: AgentState, tool=None) -> AgentState:
-    """Nodo: genera y ejecuta el SQL; guarda `sql`, `rows` y, si falló, `error`."""
+    """Nodo: genera y ejecuta el SQL; guarda `sql`, `rows` y, si falló, `error`.
+
+    La aprobación va primero: al reanudar, el nodo se repite desde el principio.
+    """
+    if not sql_approved(state):
+        logger.info('SQL query not approved, so it was not run')
+        return {'error': [failure('query_sql', NOT_APPROVED)]}
+
     result = (tool or answer_with_sql)(state['question'])
     update: AgentState = {'sql': result['sql'], 'rows': result['rows']}
     if result['error']:

@@ -1,0 +1,6 @@
+# Ajustes del agente. `run_agent(..., require_sql_approval=...)` puede cambiarlos por ejecución.
+
+# true: el agente se detiene antes de `query_sql` y solo sigue si una persona
+# responde "yes". Apagado por defecto: las corridas de 40 preguntas (4 y 7 Dic)
+# se ejecutan sin supervisión.
+require_sql_approval: false

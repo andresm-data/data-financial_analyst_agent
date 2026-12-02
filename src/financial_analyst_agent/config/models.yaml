@@ -1,0 +1,49 @@
+# Modelos de chat del agente (clasificador, RAG, SQL y respuesta final).
+#
+# Para cambiar de modelo, edita SOLO la línea `default_profile` con el nombre
+# de un perfil de abajo. Para una sola ejecución, sin editar el archivo:
+#   LLM_PROFILE=local_phi poetry run python scripts/try_model_profiles.py
+# La variable LLM_PROFILE, si tiene valor (en el entorno o en el .env del
+# paquete), tiene prioridad sobre esta línea.
+#
+# No pongas claves aquí: cada perfil de API nombra en `api_key_env` la
+# variable del .env (ignorado por git) que guarda su clave.
+#
+# El juez de RAGAS (qwen2.5:3b, en rag/ragas_eval.py) y los embeddings
+# (bge-small) NO se eligen aquí: son fijos para que las corridas sean comparables.
+default_profile: local
+
+profiles:
+  # Configuración de siempre: reproduce exactamente el modelo anterior.
+  local:
+    provider: ollama
+    model: llama3.2:3b
+    temperature: 0
+    # Método de `with_structured_output` del clasificador.
+    structured_output_method: json_schema
+    # Parámetros extra cuando una cadena pide JSON (`get_llm(json_mode=True)`).
+    json_kwargs: {format: json}
+    # Parámetros extra que se pasan tal cual al modelo. Sin `num_ctx`: se usa
+    # la ventana por defecto del servidor (4096 en Ollama 0.17), como antes.
+    kwargs: {}
+
+  # Segundo modelo local, de otra familia, para probar el cambio sin API.
+  local_phi:
+    provider: ollama
+    model: phi4-mini
+    temperature: 0
+    structured_output_method: json_schema
+    json_kwargs: {format: json}
+    kwargs: {}
+
+  # API de OpenAI (opcional). Para usarla: pon OPENAI_API_KEY en el .env y
+  # cambia `default_profile` a api. gpt-6-luna: el modelo pequeño más barato
+  # vigente (docs de OpenAI, 2 Dic 2026), distinto del juez de RAGAS.
+  api:
+    provider: openai
+    model: gpt-6-luna
+    temperature: 0
+    api_key_env: OPENAI_API_KEY
+    structured_output_method: json_schema
+    json_kwargs: {model_kwargs: {response_format: {type: json_object}}}
+    kwargs: {}

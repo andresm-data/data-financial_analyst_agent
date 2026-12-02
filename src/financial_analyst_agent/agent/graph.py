@@ -11,11 +11,15 @@ Los nodos que llaman al modelo o a una herramienta reintentan una vez los
 fallos transitorios (`limits.RETRY_POLICY`) y guardan el error final en el
 estado (`errors.guard`). La entrada del agente es `run.run_agent`.
 
-`build_graph()` compila el grafo una sola vez. `make_graph()` deja cambiar los
-nodos por versiones falsas en las pruebas.
+`build_graph()` compila el grafo una sola vez, con `MemorySaver` para poder
+pausarlo y reanudarlo (`approval.py`): cada ejecución necesita un `thread_id`.
+`MemorySaver` guarda todo en memoria y se pierde al cerrar el proceso.
+`make_graph()` deja cambiar los nodos por versiones falsas en las pruebas.
 """
 from functools import cache
 
+from langgraph.checkpoint.base import BaseCheckpointSaver
+from langgraph.checkpoint.memory import MemorySaver
 from langgraph.graph import END, START, StateGraph
 from langgraph.graph.state import CompiledStateGraph
 
@@ -67,7 +71,7 @@ def check_routes(targets: dict[str, str] = ROUTE_TARGETS) -> None:
 # =============================================================================
 def make_graph(
     classify_node=classify, retrieve_node=retrieve_text, sql_node=query_sql, refuse_node=refuse,
-    answer_node=answer,
+    answer_node=answer, checkpointer: BaseCheckpointSaver | None = None,
 ) -> CompiledStateGraph:
     """Construye y compila el grafo con los nodos dados."""
     check_routes()
@@ -84,10 +88,10 @@ def make_graph(
     graph.add_edge('query_sql', 'answer')
     graph.add_edge('answer', END)
     graph.add_edge('refuse', END)
-    return graph.compile()
+    return graph.compile(checkpointer=checkpointer)
 
 
 @cache
 def build_graph() -> CompiledStateGraph:
     """El grafo del agente, compilado una sola vez por proceso."""
-    return make_graph()
+    return make_graph(checkpointer=MemorySaver())

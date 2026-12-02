@@ -1,0 +1,87 @@
+{
+  "run": "routing_run1",
+  "date_utc": "2026-12-01T20:32:06+00:00",
+  "model": "llama3.2:3b",
+  "temperature": 0.0,
+  "structured_output_method": "json_schema",
+  "code_commit": "7f639ec44552a78edb666969903f3bfb313ea86d",
+  "uncommitted_files": [],
+  "label_rule": "expected_route from type (text->text, figure->numbers); control rows (41-45) empty, not counted",
+  "max_example_similarity": 0.481,
+  "target_correct": 34,
+  "correct": 38,
+  "total": 40,
+  "accuracy": 0.95,
+  "by_expected_route": {
+    "numbers": {
+      "correct": 15,
+      "total": 15
+    },
+    "text": {
+      "correct": 23,
+      "total": 25
+    }
+  },
+  "confusion_matrix": {
+    "numbers": {
+      "both": 0,
+      "numbers": 15,
+      "out_of_scope": 0,
+      "text": 0
+    },
+    "text": {
+      "both": 1,
+      "numbers": 0,
+      "out_of_scope": 1,
+      "text": 23
+    }
+  },
+  "errors": 0,
+  "target_reached": true,
+  "extra_check_not_counted": {
+    "correct": 5,
+    "total": 6,
+    "accuracy": 0.8333,
+    "by_expected_route": {
+      "both": {
+        "correct": 2,
+        "total": 2
+      },
+      "numbers": {
+        "correct": 1,
+        "total": 1
+      },
+      "out_of_scope": {
+        "correct": 2,
+        "total": 2
+      },
+      "text": {
+        "correct": 0,
+        "total": 1
+      }
+    },
+    "confusion_matrix": {
+      "both": {
+        "both": 2,
+        "numbers": 0,
+        "out_of_scope": 0
+      },
+      "numbers": {
+        "both": 0,
+        "numbers": 1,
+        "out_of_scope": 0
+      },
+      "out_of_scope": {
+        "both": 0,
+        "numbers": 0,
+        "out_of_scope": 2
+      },
+      "text": {
+        "both": 0,
+        "numbers": 0,
+        "out_of_scope": 1
+      }
+    },
+    "errors": 0
+  }
+}

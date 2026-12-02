@@ -28,6 +28,7 @@ class NodeFailure(TypedDict):
 
 class AgentState(TypedDict, total=False):
     question: str
+    require_sql_approval: bool  # lo fija `run_agent`; se guarda para poder reanudar
     route: str
     route_reason: str
     sources: list[Source]

@@ -11,10 +11,12 @@ import csv
 import json
 import logging
 import time
+import uuid
 from pathlib import Path
 
 from financial_analyst_agent.agent.graph import build_graph
 from financial_analyst_agent.agent.limits import RECURSION_LIMIT
+from financial_analyst_agent.agent.run import make_config
 
 QUESTIONS_CSV = Path(__file__).resolve().parents[1] / 'eval' / 'questions.csv'
 
@@ -40,11 +42,13 @@ class UsageCollector(logging.Handler):
 
 
 def run(kind: str, question: str, usage: UsageCollector) -> dict:
-    graph, state, order = build_graph(), {'question': question}, []
+    # Sin aprobación del SQL: el script se ejecuta sin supervisión.
+    graph, state, order = build_graph(), {'question': question, 'require_sql_approval': False}, []
+    config = make_config(str(uuid.uuid4()), RECURSION_LIMIT)
     usage.records.clear()
     start = time.perf_counter()
     # `values` trae el estado ya unido por LangGraph (`error` es una lista con reductor).
-    for mode, data in graph.stream(state, {'recursion_limit': RECURSION_LIMIT}, stream_mode=['updates', 'values']):
+    for mode, data in graph.stream(state, config, stream_mode=['updates', 'values']):
         if mode == 'updates':
             order += data
         else:

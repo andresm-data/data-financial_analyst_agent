@@ -1,4 +1,4 @@
-"""Cadena RAG con LCEL: retriever de Chroma -> prompt -> llama3.2:3b -> texto.
+"""Cadena RAG con LCEL: retriever de Chroma -> prompt -> modelo del perfil activo -> texto.
 
 La cadena devuelve la respuesta junto con los chunks recuperados, para
 poder citar después la empresa, el año y la sección de cada fuente.

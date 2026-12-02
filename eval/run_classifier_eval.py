@@ -26,8 +26,8 @@ from pathlib import Path
 
 import pandas as pd
 
-from financial_analyst_agent.agent.classifier import STRUCTURED_METHOD, classify
-from financial_analyst_agent.llm import MODEL_NAME
+from financial_analyst_agent.agent.classifier import classify
+from financial_analyst_agent.llm import model_name, profile_settings, structured_output_method
 
 EVAL_DIR = Path(__file__).resolve().parent
 QUESTIONS_CSV = EVAL_DIR / 'questions.csv'
@@ -111,9 +111,9 @@ def main() -> None:
     meta = {
         'run': run_name,
         'date_utc': datetime.now(timezone.utc).isoformat(timespec='seconds'),
-        'model': MODEL_NAME,
-        'temperature': TEMPERATURE,
-        'structured_output_method': STRUCTURED_METHOD,
+        'model': model_name(),
+        'temperature': profile_settings()['temperature'],
+        'structured_output_method': structured_output_method(),
         'code_commit': git('rev-parse', '--short', 'HEAD'),
         'uncommitted_files': git('status', '--porcelain').splitlines(),
         'selection_rule': SELECTION_RULE,

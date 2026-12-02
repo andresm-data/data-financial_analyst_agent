@@ -18,11 +18,8 @@ from langchain_core.messages import HumanMessage, SystemMessage
 from langchain_core.runnables import Runnable
 
 from financial_analyst_agent.agent.schemas import ROUTES, RouteDecision
-from financial_analyst_agent.llm import get_llm
+from financial_analyst_agent.llm import get_llm, structured_output_method
 from financial_analyst_agent.sql.prompt import format_metrics, load_metric_names
-
-# Método de `with_structured_output` que funciona con llama3.2:3b en Ollama.
-STRUCTURED_METHOD = 'json_schema'
 
 # (pregunta, ruta, motivo). Bancos, años y métricas distintos de eval/questions.csv.
 EXAMPLES: list[tuple[str, str, str]] = [
@@ -94,9 +91,14 @@ def build_messages(question: str) -> list:
 
 
 @cache
-def get_classifier(method: str = STRUCTURED_METHOD) -> Runnable:
-    """Cadena mensajes -> `RouteDecision`, con el modelo local a temperatura 0."""
-    return get_llm(temperature=0.0).with_structured_output(RouteDecision, method=method)
+def get_classifier(method: str | None = None) -> Runnable:
+    """Cadena mensajes -> `RouteDecision`, con el modelo del perfil activo.
+
+    Sin `method`, se usa `structured_output_method` del perfil en models.yaml
+    (`json_schema` en los perfiles actuales).
+    """
+    method = method or structured_output_method()
+    return get_llm().with_structured_output(RouteDecision, method=method)
 
 
 def classify_question(question: str, classifier: Runnable | None = None) -> RouteDecision:

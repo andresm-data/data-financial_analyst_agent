@@ -1,4 +1,4 @@
-"""Cadena text-to-SQL: prompt -> llama3.2:3b (temperatura 0) -> SQL limpio.
+"""Cadena text-to-SQL: prompt -> modelo del perfil activo (models.yaml) -> SQL limpio.
 
 Solo genera el SQL; no lo ejecuta (eso lo hace la herramienta en `sql/tool.py`).
 
@@ -35,13 +35,13 @@ def clean_sql(text: str) -> str:
 
 def build_sql_chain(llm=None) -> Runnable:
     """LCEL: {'question': ...} -> prompt -> modelo -> texto -> SQL limpio."""
-    llm = llm or get_llm(temperature=0.0)
+    llm = llm or get_llm()
     return build_sql_prompt() | llm | StrOutputParser() | RunnableLambda(clean_sql)
 
 
 def build_sql_repair_chain(llm=None) -> Runnable:
     """LCEL: {'question', 'sql', 'error'} -> prompt de corrección -> SQL limpio."""
-    llm = llm or get_llm(temperature=0.0)
+    llm = llm or get_llm()
     return build_sql_repair_prompt() | llm | StrOutputParser() | RunnableLambda(clean_sql)
 
 

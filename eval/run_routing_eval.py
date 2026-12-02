@@ -28,8 +28,8 @@ from datetime import datetime, timezone
 
 import pandas as pd
 
-from financial_analyst_agent.agent.classifier import EXAMPLES, STRUCTURED_METHOD, get_classifier
-from financial_analyst_agent.llm import MODEL_NAME
+from financial_analyst_agent.agent.classifier import EXAMPLES, get_classifier
+from financial_analyst_agent.llm import model_name, structured_output_method
 from run_classifier_eval import (
     EXTRA_QUESTIONS, QUESTIONS_CSV, RESULTS_DIR, TEMPERATURE, TYPE_TO_ROUTE, confusion, git, run_one,
 )
@@ -112,9 +112,9 @@ def main() -> None:
     meta = {
         'run': run_name,
         'date_utc': datetime.now(timezone.utc).isoformat(timespec='seconds'),
-        'model': MODEL_NAME,
+        'model': model_name(),
         'temperature': temperature,
-        'structured_output_method': STRUCTURED_METHOD,
+        'structured_output_method': structured_output_method(),
         'code_commit': git('rev-parse', 'HEAD'),
         'uncommitted_files': git('status', '--porcelain').splitlines(),
         'label_rule': 'expected_route from type (text->text, figure->numbers); control rows (41-45) empty, not counted',

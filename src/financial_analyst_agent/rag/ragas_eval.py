@@ -38,7 +38,7 @@ from langchain_core.runnables import Runnable  # noqa: E402
 
 from financial_analyst_agent.embeddings import MODEL_NAME as EMBEDDINGS_MODEL  # noqa: E402
 from financial_analyst_agent.ingest.download_10k import PROJECT_ROOT  # noqa: E402
-from financial_analyst_agent.llm import MODEL_NAME as GENERATOR_MODEL  # noqa: E402
+from financial_analyst_agent.llm import model_name  # noqa: E402
 from financial_analyst_agent.rag.chain import is_no_answer  # noqa: E402
 from financial_analyst_agent.rag.chunking import load_chunking_config, load_index_paths  # noqa: E402
 from financial_analyst_agent.rag.retrieval import K  # noqa: E402
@@ -202,7 +202,7 @@ def build_results(answers: list[dict], scores: pd.DataFrame, run_date: str) -> p
         chunk_overlap=config.chunk_overlap,
         k=K,
         chroma_dir=load_index_paths().chroma_dir.relative_to(PROJECT_ROOT).as_posix(),
-        generator_model=GENERATOR_MODEL,
+        generator_model=model_name(),
         judge_model=JUDGE_MODEL,
         judge_temperature=JUDGE_TEMPERATURE,
         embeddings_model=EMBEDDINGS_MODEL,

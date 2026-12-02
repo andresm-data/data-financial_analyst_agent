@@ -27,7 +27,7 @@ import time
 from datetime import date, datetime, timezone
 from pathlib import Path
 
-from financial_analyst_agent.llm import MODEL_NAME
+from financial_analyst_agent.llm import model_name, profile_settings
 from financial_analyst_agent.sql.tool import answer_with_sql
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -35,7 +35,6 @@ CSV_PATH = ROOT / "eval" / "questions.csv"
 RESULTS_DIR = ROOT / "eval" / "results"
 FIGURE_TYPE = "figure"  # type of the 15 figure questions in questions.csv
 QUESTION_TYPES = (FIGURE_TYPE, "control")
-TEMPERATURE = 0.0       # the SQL chain is built with get_llm(temperature=0.0)
 
 
 def figure_questions(path: Path = CSV_PATH, qtype: str = FIGURE_TYPE) -> list[dict[str, str]]:
@@ -82,7 +81,7 @@ def main() -> int:
     rows = figure_questions(qtype=args.type)
     out_path = RESULTS_DIR / f"{args.run_name}_raw.jsonl"
     RESULTS_DIR.mkdir(parents=True, exist_ok=True)
-    meta = {"run": args.run_name, "model": MODEL_NAME, "temperature": TEMPERATURE,
+    meta = {"run": args.run_name, "model": model_name(), "temperature": profile_settings()["temperature"],
             "date": date.today().isoformat(), "commit": git_commit(),
             "started_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
             "question_type": args.type, "n_questions": len(rows)}

@@ -43,7 +43,8 @@ from financial_analyst_agent.rag.prompt import NO_ANSWER, SYSTEM_RULES
 logger = logging.getLogger(__name__)
 
 # Ventana de contexto con la que Ollama 0.17 carga llama3.2:3b (`ollama ps`):
-# `get_llm` no fija `num_ctx`, así que se usa el valor por defecto del servidor.
+# el perfil `local` de models.yaml no fija `num_ctx`, así que se usa el valor
+# por defecto del servidor. Con otros perfiles, el aviso es solo orientativo.
 NUM_CTX = 4096
 NEAR_LIMIT = 0.8  # avisar si el prompt pasa del 80 % de la ventana
 # Filas del SQL que entran al prompt. ~30 tokens por fila: 20 filas + 5 chunks
@@ -168,7 +169,7 @@ def log_usage(response, prompt_chars: int) -> None:
 # =============================================================================
 @cache
 def answer_llm() -> BaseChatModel:
-    return get_llm(temperature=0.0)
+    return get_llm()
 
 
 def answer(state: AgentState, llm: BaseChatModel | None = None) -> AgentState:

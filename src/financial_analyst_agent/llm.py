@@ -77,9 +77,7 @@ def structured_output_method(profile: str | None = None) -> str:
 
 
 # =============================================================================
-def get_llm(
-    profile: str | None = None, json_mode: bool = False, *, temperature: float | None = None,
-) -> BaseChatModel:
+def get_llm(profile: str | None = None, json_mode: bool = False) -> BaseChatModel:
     """Modelo de chat del perfil, creado con `init_chat_model` y cacheado.
 
     Con `json_mode`, el modelo debe responder con JSON válido (en Ollama,
@@ -89,11 +87,7 @@ def get_llm(
     Raises:
         LLMConfigError: Si el perfil no existe o falta la variable de su clave.
     """
-    name = resolve_profile(profile)
-    # Temporal: los llamadores aún pasan temperature=0.0, igual a la del perfil.
-    if temperature is not None and temperature != profile_settings(name)['temperature']:
-        raise LLMConfigError(f'Set the temperature in models.yaml, not in get_llm ({temperature})')
-    return _build_llm(name, json_mode)
+    return _build_llm(resolve_profile(profile), json_mode)
 
 
 @cache
@@ -126,10 +120,6 @@ def _log_profile_once(name: str) -> None:
     settings = profile_settings(name)
     logger.info('LLM profile=%s provider=%s model=%s temperature=%s',
                 name, settings['provider'], settings['model'], settings['temperature'])
-
-
-# Temporal: nombre del modelo del perfil activo, para los scripts de eval.
-MODEL_NAME = model_name()
 
 
 def clear_cache() -> None:

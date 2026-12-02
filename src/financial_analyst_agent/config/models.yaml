@@ -34,7 +34,10 @@ profiles:
     temperature: 0
     structured_output_method: json_schema
     json_kwargs: {format: json}
-    kwargs: {}
+    # Tope de tokens de salida: el 2 Dic phi4-mini entró en un bucle de texto
+    # repetido tras el SQL de una pregunta mixta y no paraba (READ_TIMEOUT no
+    # salta mientras llegan tokens). La respuesta más larga medida: ~360 tokens.
+    kwargs: {num_predict: 1024}
 
   # API de OpenAI (opcional). Para usarla: pon OPENAI_API_KEY en el .env y
   # cambia `default_profile` a api. gpt-6-luna: el modelo pequeño más barato

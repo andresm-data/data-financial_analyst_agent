@@ -18,6 +18,16 @@ SQL_OK = {'sql': 'SELECT 1', 'columns': ['x'], 'rows': [{'x': 1.5}], 'error': No
 ALWAYS = 10**6
 
 
+@pytest.fixture(autouse=True)
+def no_langfuse(monkeypatch):
+    """Las pruebas nunca envían trazas, aunque el `.env` tenga claves de Langfuse."""
+    from financial_analyst_agent import observability
+    monkeypatch.setenv(observability.ENABLED_VAR, 'false')
+    observability.handler_factory.cache_clear()
+    yield
+    observability.handler_factory.cache_clear()
+
+
 class Flaky:
     """Función que lanza `exc` las primeras `failures` veces y luego devuelve `result`."""
 

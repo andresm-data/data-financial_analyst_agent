@@ -9,14 +9,16 @@ Nunca rompe el agente: sin claves, o si el handler no se puede crear, no hay
 callbacks y se registra una línea en el log. Si Langfuse no responde, el SDK
 envía las trazas en segundo plano y el agente responde igual.
 
-Hay un solo handler por proceso. Así, al reanudar una pausa de aprobación
-(`Command(resume=...)` con el mismo `thread_id`) el SDK cuelga la continuación
-de la misma traza.
+El id de la traza sale del `thread_id` (`Langfuse.create_trace_id(seed=...)`),
+así que la pausa de aprobación y su reanudación quedan en la misma traza. El
+SDK no las une solo: con `graph.invoke()` la interrupción no llega como
+excepción a su callback.
 
 Ver docs/observability.md.
 """
 import logging
 import os
+from collections.abc import Callable
 from functools import cache
 
 from dotenv import load_dotenv
@@ -33,11 +35,16 @@ BASE_URL_VARS = ('LANGFUSE_BASE_URL', 'LANGFUSE_HOST')  # LANGFUSE_HOST: obsolet
 CLOUD_URL = 'https://cloud.langfuse.com'
 TRACE_NAME = 'financial-analyst-agent'
 
+_last_trace_id: str | None = None
+
 
 # =============================================================================
 @cache
-def get_handler() -> BaseCallbackHandler | None:
-    """El `CallbackHandler` de Langfuse del proceso, o None si el tracing está apagado."""
+def handler_factory() -> Callable[[str], BaseCallbackHandler] | None:
+    """Función que crea el `CallbackHandler` de una traza, o None si el tracing está apagado.
+
+    Se decide una vez por proceso y deja una sola línea en el log.
+    """
     load_dotenv(ENV_FILE)
     if os.getenv(ENABLED_VAR, '').strip().lower() == 'false':
         logger.info('Langfuse tracing disabled: %s=false', ENABLED_VAR)
@@ -47,14 +54,22 @@ def get_handler() -> BaseCallbackHandler | None:
         logger.warning('Langfuse tracing disabled: %s not set', ', '.join(missing))
         return None
     try:
+        from langfuse import Langfuse
         from langfuse.langchain import CallbackHandler
-        handler = CallbackHandler()
     except Exception as exc:  # el tracing nunca debe impedir que el agente responda
-        logger.warning('Langfuse tracing disabled: could not create the handler (%s)',
-                       type(exc).__name__)
+        logger.warning('Langfuse tracing disabled: could not load the SDK (%s)', type(exc).__name__)
         return None
+
+    def make(trace_id: str) -> BaseCallbackHandler:
+        return CallbackHandler(trace_context={'trace_id': trace_id})
+
+    make.create_trace_id = Langfuse.create_trace_id
     logger.info('Langfuse tracing enabled, base_url=%s', base_url())
-    return handler
+    return make
+
+
+def tracing_enabled() -> bool:
+    return handler_factory() is not None
 
 
 def base_url() -> str:
@@ -72,21 +87,24 @@ def profile_tag() -> str:
 def with_tracing(config: dict) -> dict:
     """Copia de `config` con el callback de Langfuse y sus atributos de traza.
 
-    Añade la etiqueta del perfil del modelo y usa el `thread_id` como sesión.
-    Sin tracing devuelve `config` sin cambios.
+    Añade la etiqueta del perfil del modelo, usa el `thread_id` como sesión y
+    deriva de él el id de la traza. Sin tracing devuelve `config` sin cambios.
     """
+    global _last_trace_id
     try:
-        handler = get_handler()
-        if handler is None:
+        make = handler_factory()
+        thread_id = str(config.get('configurable', {}).get('thread_id') or '')
+        if make is None or not thread_id:
             return config
+        trace_id = make.create_trace_id(seed=thread_id)
+        handler = make(trace_id)
         metadata = {
             **config.get('metadata', {}),
             'langfuse_trace_name': TRACE_NAME,
             'langfuse_tags': [profile_tag()],
+            'langfuse_session_id': thread_id,
         }
-        thread_id = config.get('configurable', {}).get('thread_id')
-        if thread_id:
-            metadata['langfuse_session_id'] = str(thread_id)
+        _last_trace_id = trace_id
         return {**config, 'callbacks': [*config.get('callbacks', []), handler], 'metadata': metadata}
     except Exception as exc:
         logger.warning('Langfuse tracing skipped for this run (%s)', type(exc).__name__)
@@ -94,14 +112,13 @@ def with_tracing(config: dict) -> dict:
 
 
 def last_trace_id() -> str | None:
-    """Id de la última traza que creó el handler (para scripts secuenciales)."""
-    handler = get_handler()
-    return getattr(handler, 'last_trace_id', None) if handler else None
+    """Id de la traza de la última ejecución (para scripts secuenciales)."""
+    return _last_trace_id
 
 
 def flush() -> None:
     """Envía las trazas pendientes. Usar al final de los scripts de vida corta."""
-    if get_handler() is None:
+    if not tracing_enabled():
         return
     try:
         from langfuse import get_client

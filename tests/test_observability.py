@@ -11,7 +11,8 @@ FAKE_PK, FAKE_SK = 'pk-lf-test-public', 'sk-lf-test-secret'
 
 
 class FakeHandler(BaseCallbackHandler):
-    last_trace_id = 'trace-123'
+    def __init__(self, trace_context=None):
+        self.trace_context = trace_context
 
 
 @pytest.fixture
@@ -19,6 +20,7 @@ def env(monkeypatch):
     """Entorno controlado: sin `.env`, sin claves y con el tracing permitido."""
     monkeypatch.setattr(observability, 'load_dotenv', lambda *a, **k: None)
     monkeypatch.setattr(observability, 'resolve_profile', lambda: 'local')
+    monkeypatch.setattr(observability, '_last_trace_id', None)
     for name in (*observability.KEY_VARS, *observability.BASE_URL_VARS, observability.ENABLED_VAR):
         monkeypatch.delenv(name, raising=False)
 
@@ -44,42 +46,48 @@ def test_without_keys_tracing_is_off_and_logged_once(env, caplog):
 def test_enabled_flag_false_wins_over_keys(env, monkeypatch):
     env()
     monkeypatch.setenv(observability.ENABLED_VAR, 'false')
-    assert observability.get_handler() is None
+    assert not observability.tracing_enabled()
 
 
 def test_with_keys_adds_handler_tag_and_session(env, caplog):
     caplog.set_level(logging.INFO, logger=observability.__name__)
     env()
     traced = observability.with_tracing(run.make_config('t1', 10))
-    assert isinstance(traced['callbacks'][0], FakeHandler)
+    handler = traced['callbacks'][0]
+    assert isinstance(handler, FakeHandler)
     assert traced['metadata'] == {'langfuse_trace_name': 'financial-analyst-agent',
                                   'langfuse_tags': ['llm_profile:local'], 'langfuse_session_id': 't1'}
     assert traced['recursion_limit'] == 10 and traced['configurable'] == {'thread_id': 't1'}
-    assert observability.last_trace_id() == 'trace-123'
+    trace_id = handler.trace_context['trace_id']
+    assert len(trace_id) == 32 and observability.last_trace_id() == trace_id
     assert 'https://cloud.langfuse.com' in caplog.text  # sin LANGFUSE_BASE_URL, el SDK usa Cloud
 
 
-def test_one_handler_per_process(env):
+def test_trace_id_comes_from_thread_id(env):
+    """Run y resume con el mismo thread_id comparten traza; otra pregunta no."""
     env()
-    first = observability.with_tracing(run.make_config('a', 10))['callbacks'][0]
-    second = observability.with_tracing(run.make_config('b', 10))['callbacks'][0]
-    assert first is second  # necesario para que la reanudación siga en la misma traza
+
+    def trace_id(thread_id):
+        handler = observability.with_tracing(run.make_config(thread_id, 10))['callbacks'][0]
+        return handler.trace_context['trace_id']
+    assert trace_id('a') == trace_id('a') != trace_id('b')
 
 
-def test_handler_failure_disables_tracing_without_leaking_keys(env, caplog):
-    def broken():
+def test_handler_failure_skips_tracing_without_leaking_keys(env, caplog):
+    def broken(trace_context=None):
         raise RuntimeError(f'bad keys {FAKE_PK} {FAKE_SK}')
     env(broken)
     config = run.make_config('t1', 10)
     assert observability.with_tracing(config) is config
-    assert 'could not create the handler (RuntimeError)' in caplog.text
+    assert 'Langfuse tracing skipped for this run (RuntimeError)' in caplog.text
     assert FAKE_PK not in caplog.text and FAKE_SK not in caplog.text
 
 
 def test_unknown_profile_gives_unknown_tag(env, monkeypatch):
     env()
     monkeypatch.setattr(observability, 'resolve_profile', lambda: (_ for _ in ()).throw(ValueError()))
-    assert observability.with_tracing({})['metadata']['langfuse_tags'] == ['llm_profile:unknown']
+    tags = observability.with_tracing(run.make_config('t1', 10))['metadata']['langfuse_tags']
+    assert tags == ['llm_profile:unknown']
 
 
 def test_flush_errors_are_swallowed(env, monkeypatch, caplog):

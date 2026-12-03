@@ -57,8 +57,11 @@ package `.env` (template: `src/financial_analyst_agent/.env.example`):
   turns it off even with keys (the tests do this).
 - Each question is one trace named `financial-analyst-agent`, tagged with the
   model profile (`llm_profile:local` or `llm_profile:api`) and with the
-  `thread_id` as its session. A resume after human approval continues the same
-  trace, because one handler is shared by the whole process.
+  `thread_id` as its session. The trace id is derived from the `thread_id`
+  (`Langfuse.create_trace_id(seed=thread_id)`), so a resume after human
+  approval lands in the same trace as the pause, as a second `LangGraph` root.
+  The SDK does not link them by itself, because `graph.invoke()` returns the
+  interrupt instead of raising it to the callback.
 - If Langfuse is down, spans are exported in the background and dropped; the
   agent still answers. Short-lived scripts call `observability.flush()` before
   they exit.

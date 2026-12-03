@@ -23,9 +23,9 @@ def no_langfuse(monkeypatch):
     """Las pruebas nunca envían trazas, aunque el `.env` tenga claves de Langfuse."""
     from financial_analyst_agent import observability
     monkeypatch.setenv(observability.ENABLED_VAR, 'false')
-    observability.get_handler.cache_clear()
+    observability.handler_factory.cache_clear()
     yield
-    observability.get_handler.cache_clear()
+    observability.handler_factory.cache_clear()
 
 
 class Flaky:

@@ -38,3 +38,27 @@ UI: http://localhost:3000
 The guide asks for at least 4 cores, 16 GiB of memory and 100 GiB of disk. On a
 7 GiB laptop the six containers use about 3 GiB of RAM when idle. Stop Langfuse
 (`docker compose stop`) when you are not tracing, to leave memory for Ollama.
+
+## How the agent sends traces
+
+`financial_analyst_agent/observability.py` adds the Langfuse `CallbackHandler`
+(Python SDK v5, `from langfuse.langchain import CallbackHandler`) to the graph
+config in `run_agent` and `resume_agent`. It reads these variables from the
+package `.env` (template: `src/financial_analyst_agent/.env.example`):
+
+| Variable | Value |
+|---|---|
+| `LANGFUSE_PUBLIC_KEY` | project public key (`pk-lf-...`) |
+| `LANGFUSE_SECRET_KEY` | project secret key (`sk-lf-...`) |
+| `LANGFUSE_BASE_URL` | `http://localhost:3000` (if empty, the SDK uses Langfuse Cloud) |
+
+- Without both keys, tracing is off and the log has one line:
+  `Langfuse tracing disabled: ... not set`. `LANGFUSE_TRACING_ENABLED=false`
+  turns it off even with keys (the tests do this).
+- Each question is one trace named `financial-analyst-agent`, tagged with the
+  model profile (`llm_profile:local` or `llm_profile:api`) and with the
+  `thread_id` as its session. A resume after human approval continues the same
+  trace, because one handler is shared by the whole process.
+- If Langfuse is down, spans are exported in the background and dropped; the
+  agent still answers. Short-lived scripts call `observability.flush()` before
+  they exit.

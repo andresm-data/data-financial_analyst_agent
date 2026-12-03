@@ -9,7 +9,8 @@ como excepción a quien los llama. El detalle técnico queda en el log
   ("needs_approval"), `thread_id`, `question` y `message`, sin `answer`. Se
   continúa con `resume_agent(thread_id, "yes")`; cualquier otra respuesta rechaza.
 
-La aprobación está apagada por defecto (`config/agent.yaml`).
+La aprobación está apagada por defecto (`config/agent.yaml`). Si hay claves de
+Langfuse, cada ejecución envía una traza (ver `financial_analyst_agent.observability`).
 
 Uso: `poetry run python -m financial_analyst_agent.agent.run "pregunta"`
 """
@@ -27,6 +28,7 @@ from financial_analyst_agent.agent.approval import (
 from financial_analyst_agent.agent.graph import build_graph
 from financial_analyst_agent.agent.limits import RECURSION_LIMIT
 from financial_analyst_agent.agent.state import AgentState
+from financial_analyst_agent.observability import flush, with_tracing
 
 logger = logging.getLogger(__name__)
 
@@ -63,7 +65,7 @@ def make_config(thread_id: str, recursion_limit: int) -> dict:
 
 def invoke(graph_input: AgentState | Command, question: str, config: dict) -> AgentState | NeedsApproval:
     """Ejecuta o reanuda el grafo hasta la respuesta final o hasta la pausa."""
-    state = build_graph().invoke(graph_input, config)
+    state = build_graph().invoke(graph_input, with_tracing(config))
     if pauses := state.get('__interrupt__'):
         return NeedsApproval(status=NEEDS_APPROVAL, thread_id=config['configurable']['thread_id'],
                              question=question, message=pauses[0].value)
@@ -131,6 +133,7 @@ def main() -> None:
             decision = REJECT
         result = resume_agent(result['thread_id'], decision)
     print(result['answer'])
+    flush()
 
 
 # =============================================================================

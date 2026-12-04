@@ -51,6 +51,7 @@ error first, because a failed `classify` leaves no route.
 | `sources` | Cited 10-K chunks (company, year, section) from `retrieve_text`; empty if none. |
 | `sql` | The DuckDB query `query_sql` ran (after validation and any repair). |
 | `rows` | Rows returned by that query; empty on error or no match. |
+| `sql_attempts` | How many SQL attempts `answer_with_sql` used (1 to 3, counting repairs), set by `query_sql`. Only for measurement (`eval/run_benchmark.py` derives the failed attempts from it); no node reads it, so it does not change the agent's behavior. |
 | `answer` | Final text written by `answer` or `refuse`. |
 | `error` | List of node failures (`NodeFailure`: `node`, `cause`, `hint`), empty if nothing failed. LangGraph adds up the items from every node (`operator.add` reducer), so two failures on the `both` route are both kept. It only holds fixed, user-safe texts; exception details go to the log. `answer` must report them, not hide them. |
 
@@ -64,7 +65,7 @@ compiles it once). The state is `AgentState` in
 |---|---|---|
 | `classify` | `src/financial_analyst_agent/agent/classifier.py`: `classify(state)` returns `route` and `route_reason`; `RouteDecision` and `ROUTES` in `src/financial_analyst_agent/agent/schemas.py` | Done (26 Nov, structured output with `json_schema`) |
 | `retrieve_text` | `src/financial_analyst_agent/agent/tools.py`: `retrieve_text(state)` uses the RAG chain's `default_retriever` (hybrid search + rerank, k=5) and writes `sources` (company, year, section, source file, text). It only retrieves; it does not answer | Done (27 Nov) |
-| `query_sql` | `src/financial_analyst_agent/agent/tools.py`: `query_sql(state)` calls `sql/tool.py` `answer_with_sql(question)` unchanged and writes `sql`, `rows` and, if the tool returned an error, `error`. Before anything else, it asks for approval if it is turned on (see "Human approval") | Done (27 Nov, approval 1 Dec) |
+| `query_sql` | `src/financial_analyst_agent/agent/tools.py`: `query_sql(state)` calls `sql/tool.py` `answer_with_sql(question)` unchanged and writes `sql`, `rows`, `sql_attempts` and, if the tool returned an error, `error`. Before anything else, it asks for approval if it is turned on (see "Human approval") | Done (27 Nov, approval 1 Dec) |
 | `answer` | `src/financial_analyst_agent/agent/answer.py`: `answer(state)` makes one model call with the 10-K excerpts and/or SQL rows. Rules: the RAG chain's strict `SYSTEM_RULES` unchanged, plus citing sources and US dollar units. Ends with a `Sources:` block built in code. With no context (or only an error) it returns a fixed message without calling the model. One more rule: no investment advice. If one part failed, see "Errors and limits" | Done (27 Nov, errors and advice rule 30 Nov) |
 | `refuse` | `src/financial_analyst_agent/agent/refuse.py`: `refuse(state)` returns a fixed message (`refuse_message()`) without calling the model: no advice or predictions, plus an offer of facts. The metrics in the offer come from `config/metrics.yaml`. `route_reason` goes to the log only | Done (30 Nov) |
 

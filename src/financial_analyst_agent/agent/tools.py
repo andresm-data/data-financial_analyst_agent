@@ -7,7 +7,8 @@ estado. Reutilizan el código existente sin cambiarlo:
   (`rag.chain.default_retriever`: búsqueda híbrida + rerank, k=5) y solo
   recupera; no genera respuesta. La respuesta la escribe el nodo `answer`.
 - `query_sql` usa `sql.tool.answer_with_sql` (validador, solo lectura y
-  reintentos) y guarda por separado el SQL ejecutado, las filas y el error.
+  reintentos) y guarda por separado el SQL ejecutado, las filas, el número de
+  intentos (`sql_attempts`, solo para medir) y el error.
 
 - Antes de todo eso, `query_sql` pide la aprobación humana si está activada
   (`approval.sql_approved`). Sin aprobación no se llama a la herramienta.
@@ -87,7 +88,8 @@ def query_sql(state: AgentState, tool=None) -> AgentState:
         return {'error': [failure('query_sql', NOT_APPROVED)]}
 
     result = (tool or answer_with_sql)(state['question'])
-    update: AgentState = {'sql': result['sql'], 'rows': result['rows']}
+    update: AgentState = {'sql': result['sql'], 'rows': result['rows'],
+                          'sql_attempts': result.get('attempts')}
     if result['error']:
         logger.error('SQL tool failed after %s attempts: error=%s sql=%r',
                      result.get('attempts'), result['error'], result['sql'])

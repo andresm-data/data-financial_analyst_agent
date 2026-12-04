@@ -27,6 +27,26 @@ Medición:
   anota en el .meta.json. El calentamiento no cuenta.
   `--recompute-costs CSV` recalcula `cost_usd` de un CSV ya guardado con los
   precios actuales, sin ejecutar el agente.
+- Errores. En este agente el modelo no elige herramientas ni sus argumentos
+  libremente: el grafo fija el orden y el modelo solo produce la ruta (salida
+  estructurada) y el SQL. Por eso los contadores son:
+  - `bad_args`: fallos de salida estructurada del modelo, es decir, la salida
+    del clasificador no cumple el esquema `RouteDecision` o la ruta no es una
+    de `ROUTES`. Se lee del estado: un error de `classify` con la causa
+    "the type of question could not be determined" (`errors.UNCLEAR`). El
+    grafo no reintenta estos fallos (`limits.py`: con temperatura 0 saldría lo
+    mismo), así que cada ocurrencia es 0 o 1 por pregunta.
+  - `bad_sql`: intentos de SQL fallidos, rechazados por el validador
+    (`UnsafeSQLError`, `InvalidSQLError`) o con error al ejecutarse en DuckDB.
+    `sql_attempts` es el total de intentos (1 a 3, de `answer_with_sql`, campo
+    `sql_attempts` del estado). Si la herramienta terminó con error, fallaron
+    todos; si no, todos menos el último. Sin SQL (ruta `text`), ambos son 0.
+  - `wrong_route`: 1 si `route` no coincide con `expected_route` y 0 si
+    coincide. Si no hubo ruta por un error, cuenta como 1. Vacío en las
+    preguntas sin `expected_route` (las `control`), que no suman.
+  Al final se imprime un resumen de todo el CSV (con las filas de un
+  `--resume`): latencia media, mediana y p95, tokens, costo y errores. También
+  queda en el .meta.json.
 - Langfuse va apagado (LANGFUSE_TRACING_ENABLED=false) para no medir su
   sobrecarga; `--trace` lo enciende y guarda el id de cada traza en el .meta.json.
 
@@ -52,6 +72,7 @@ import csv
 import json
 import logging
 import os
+import statistics
 import subprocess
 import sys
 import threading
@@ -79,7 +100,8 @@ WARMUP_QUESTION = 'In one sentence, what is a 10-K annual report?'
 COLUMNS = [
     'id', 'type', 'question', 'expected_route', 'route', 'answer', 'sql', 'sources',
     'contexts_json', 'time_s', 'llm_calls', 'input_tokens', 'output_tokens', 'total_tokens',
-    'cost_usd', 'tokens_incomplete', 'error', 'profile', 'model',
+    'cost_usd', 'tokens_incomplete', 'error', 'bad_args', 'bad_sql', 'sql_attempts', 'wrong_route',
+    'profile', 'model',
 ]
 
 logger = logging.getLogger('run_benchmark')
@@ -244,6 +266,22 @@ def error_text(state: dict) -> str:
     return '; '.join(items)
 
 
+def error_counts(state: dict, expected_route: str) -> dict:
+    """`bad_args`, `bad_sql`, `sql_attempts` y `wrong_route` (definiciones en el docstring)."""
+    from financial_analyst_agent.agent.errors import UNCLEAR
+
+    errors = state.get('error') or []
+    attempts = int(state.get('sql_attempts') or 0)
+    sql_failed = any(e['node'] == 'query_sql' for e in errors)
+    route = state.get('route') or ''
+    return {
+        'bad_args': sum(e['node'] == 'classify' and e['cause'] == UNCLEAR[0] for e in errors),
+        'bad_sql': attempts if sql_failed else max(attempts - 1, 0),
+        'sql_attempts': attempts,
+        'wrong_route': '' if not expected_route else int(route != expected_route),
+    }
+
+
 def sources_json(state: dict) -> str:
     return json.dumps([{'company': s.get('company'), 'fiscal_year': s.get('fiscal_year'),
                         'section': s.get('section')} for s in state.get('sources') or []],
@@ -277,6 +315,7 @@ def run_question(row: dict, run_agent, recursion_limit: int) -> dict:
         'input_tokens': counter.input_tokens, 'output_tokens': counter.output_tokens,
         'total_tokens': counter.total_tokens, 'tokens_incomplete': counter.incomplete,
         'error': error,
+        **error_counts(state, row.get('expected_route') or ''),
     }
 
 
@@ -314,6 +353,63 @@ def run_loop(pending: list[dict], run_one, save, max_cost_usd: float,
         executed += 1
         save(row, n)
     return executed, spent, None
+
+
+def percentile(values: list[float], q: float) -> float:
+    """Percentil con interpolación lineal (como numpy por defecto)."""
+    values = sorted(values)
+    if len(values) == 1:
+        return values[0]
+    pos = (len(values) - 1) * q
+    low = int(pos)
+    high = min(low + 1, len(values) - 1)
+    return values[low] + (values[high] - values[low]) * (pos - low)
+
+
+def summarize(rows: list[dict]) -> dict:
+    """Resumen de una corrida a partir de sus filas (las del CSV, como texto o no)."""
+    if not rows:
+        return {'questions': 0}
+    times = [float(r['time_s']) for r in rows]
+    tokens = [int(r['total_tokens']) for r in rows]
+    costs = [float(r['cost_usd']) for r in rows]
+    n = len(rows)
+
+    def total(col: str) -> int:
+        return sum(int(r[col]) for r in rows if str(r[col]) != '')
+
+    return {
+        'questions': n,
+        'latency_s': {'mean': round(statistics.mean(times), 2), 'median': round(statistics.median(times), 2),
+                      'p95': round(percentile(times, 0.95), 2)},
+        'tokens': {'total': sum(tokens), 'mean': round(sum(tokens) / n, 1),
+                   'input_total': total('input_tokens'), 'output_total': total('output_tokens')},
+        'cost_usd': {'total': round(sum(costs), 8), 'per_question': round(sum(costs) / n, 8)},
+        'llm_calls': total('llm_calls'),
+        'rows_tokens_incomplete': sum(str(r['tokens_incomplete']) == 'True' for r in rows),
+        'rows_with_error': sum(bool(r['error']) for r in rows),
+        'bad_args': total('bad_args'),
+        'bad_sql': total('bad_sql'),
+        'sql_attempts': total('sql_attempts'),
+        'wrong_route': total('wrong_route'),
+        'routed_questions': sum(str(r['wrong_route']) != '' for r in rows),
+    }
+
+
+def print_summary(summary: dict) -> None:
+    if not summary['questions']:
+        print('Summary: no questions run')
+        return
+    lat, tok, cost = summary['latency_s'], summary['tokens'], summary['cost_usd']
+    print('\n=== Summary ===')
+    print(f"questions run:   {summary['questions']}")
+    print(f"latency (s):     mean {lat['mean']:.1f}  median {lat['median']:.1f}  p95 {lat['p95']:.1f}")
+    print(f"tokens:          total {tok['total']}  mean {tok['mean']:.0f}  "
+          f"(input {tok['input_total']}, output {tok['output_total']}, {summary['llm_calls']} model calls)")
+    print(f"cost (USD):      total {cost['total']:.6f}  per question {cost['per_question']:.6f}  (list price, upper bound)")
+    print(f"tokens incomplete rows: {summary['rows_tokens_incomplete']}   rows with error: {summary['rows_with_error']}")
+    print(f"bad_args: {summary['bad_args']}   bad_sql: {summary['bad_sql']} of {summary['sql_attempts']} SQL attempts   "
+          f"wrong_route: {summary['wrong_route']} of {summary['routed_questions']}")
 
 
 # =============================================================================
@@ -416,7 +512,9 @@ def main(argv: list[str] | None = None) -> None:
     meta['finished_at'] = datetime.now(timezone.utc).isoformat(timespec='seconds')
     meta['n_executed'] = executed
     meta['cost_usd_total'] = round(spent, 8)
+    meta['summary'] = summarize(read_rows(output)) if output.exists() else {'questions': 0}
     write_meta(meta_path, meta)
+    print_summary(meta['summary'])
     observability.flush()
 
 

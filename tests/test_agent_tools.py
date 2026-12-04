@@ -34,7 +34,7 @@ def test_retrieve_text_raises_so_the_graph_can_retry():
 
 def test_query_sql_exposes_sql_rows_and_error():
     ok = {'sql': 'SELECT 1', 'columns': ['x'], 'rows': [{'x': 1}], 'error': None, 'attempts': 1}
-    assert query_sql({'question': 'q'}, tool=lambda q: ok) == {'sql': 'SELECT 1', 'rows': [{'x': 1}]}
+    assert query_sql({'question': 'q'}, tool=lambda q: ok) == {'sql': 'SELECT 1', 'rows': [{'x': 1}], 'sql_attempts': 1}
 
     bad = {'sql': 'DROP TABLE financials', 'columns': [], 'rows': [], 'error': 'UnsafeSQLError: no', 'attempts': 1}
     update = query_sql({'question': 'q'}, tool=lambda q: bad)
@@ -48,5 +48,7 @@ def test_query_sql_exposes_sql_rows_and_error():
 ])
 def test_query_sql_hides_the_original_message(error, reason, caplog):
     bad = {'sql': 'x', 'columns': [], 'rows': [], 'error': error, 'attempts': 3}
-    assert query_sql({'question': 'q'}, tool=lambda q: bad)['error'] == [failure('query_sql', reason)]
+    update = query_sql({'question': 'q'}, tool=lambda q: bad)
+    assert update['error'] == [failure('query_sql', reason)]
+    assert update['sql_attempts'] == 3
     assert error in caplog.text

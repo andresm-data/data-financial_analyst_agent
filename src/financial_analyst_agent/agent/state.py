@@ -33,6 +33,9 @@ class AgentState(TypedDict, total=False):
     route_reason: str
     sources: list[Source]
     sql: str | None
+    # Intentos de SQL de `answer_with_sql` (1 a 3, contando las correcciones).
+    # Solo informativo: lo lee eval/run_benchmark.py; ningún nodo lo usa.
+    sql_attempts: int
     rows: list[dict[str, Any]]
     answer: str
     # Lista con reductor: LangGraph suma los fallos de cada nodo y no se pierde ninguno.

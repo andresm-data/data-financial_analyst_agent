@@ -240,3 +240,7 @@ models/
 *.gguf
 *.bin
 *.pt
+
+# Corridas de prueba del benchmark (eval/run_benchmark.py). Las oficiales se
+# guardan en eval/results/local.csv y eval/results/api.csv; estas no se versionan.
+/eval/results/dev/

@@ -1,0 +1,31 @@
+# Precios de lista por millón de tokens, para el costo por pregunta de
+# eval/run_benchmark.py (`cost_usd`). La clave es el nombre exacto del modelo
+# en config/models.yaml.
+#
+# cost_usd = input_tokens / 1e6 * input_usd_per_1m + output_tokens / 1e6 * output_usd_per_1m
+#
+# Es el precio de lista del nivel Standard, sin descuento por tokens en caché
+# (cached input) ni por Batch/Flex: una cota superior del costo real.
+# Un modelo que no esté aquí hace fallar el cálculo; nunca cuesta 0 en silencio.
+#
+# Cambia `version` cada vez que edites un precio: va al .meta.json de cada corrida.
+# Para recalcular un CSV ya guardado: run_benchmark.py --recompute-costs <csv>
+version: '2026-12-04'
+
+models:
+  # Perfil `api`. Nivel Standard, contexto corto (<= 272K tokens de entrada; las
+  # preguntas del agente usan ~3K). Caché (no se usa en el cálculo): 0.01.
+  gpt-6-luna:
+    input_usd_per_1m: 0.10
+    output_usd_per_1m: 0.50
+    source_url: https://developers.openai.com/api/docs/pricing
+    retrieved: '2026-12-04'
+
+  # Modelos locales (Ollama): sin costo por token. No se cuentan la electricidad
+  # ni el hardware, que no son cero; la latencia los refleja en parte.
+  llama3.2:3b:
+    free: true
+    note: Local model in Ollama; electricity and hardware not counted.
+  phi4-mini:
+    free: true
+    note: Local model in Ollama; electricity and hardware not counted.

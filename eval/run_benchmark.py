@@ -16,6 +16,17 @@ Medición:
   todas las llamadas dentro del grafo (clasificador, SQL con sus reintentos y
   respuesta). Si alguna llamada no devuelve `usage_metadata` (p. ej. porque
   falló), no se inventa nada: la fila lleva `tokens_incomplete = true`.
+- Costo (`cost_usd`): tokens de entrada y de salida por su precio de lista
+  por millón (`financial_analyst_agent.pricing`, precios en
+  config/pricing.yaml con su URL y fecha). Sin descuento por caché: es una cota
+  superior. Los modelos locales cuestan 0 (`free: true`; sin electricidad ni
+  hardware). Un modelo sin precio detiene el script antes de empezar. En una
+  fila con `tokens_incomplete`, el costo solo cubre las llamadas con uso.
+  `--max-cost-usd` (1.00 por defecto) detiene la corrida cuando el costo
+  acumulado (incluidas las filas ya guardadas, con `--resume`) lo supera, y lo
+  anota en el .meta.json. El calentamiento no cuenta.
+  `--recompute-costs CSV` recalcula `cost_usd` de un CSV ya guardado con los
+  precios actuales, sin ejecutar el agente.
 - Langfuse va apagado (LANGFUSE_TRACING_ENABLED=false) para no medir su
   sobrecarga; `--trace` lo enciende y guarda el id de cada traza en el .meta.json.
 
@@ -23,7 +34,7 @@ Cada pregunta va en un try/except: un fallo se registra en `error` y la
 corrida sigue. Cada fila se escribe en cuanto termina su pregunta, así que una
 caída no pierde lo ya medido; `--resume` salta los ids que ya están en el CSV.
 Además se escribe `<salida>.meta.json` (fecha, commit, perfil, modelo,
-temperatura, recursion_limit, preguntas).
+temperatura, recursion_limit, preguntas y versión de los precios).
 
 `contexts_json` guarda el texto de los fragmentos recuperados y `sources` su
 empresa, año y sección: RAGAS los necesita para medir la fidelidad.
@@ -34,6 +45,7 @@ Uso:
     poetry run python eval/run_benchmark.py --profile local --output eval/results/local.csv
     poetry run python eval/run_benchmark.py --profile local --ids 1,14,26,33 \\
         --output eval/results/dev/local_smoke.csv
+    poetry run python eval/run_benchmark.py --recompute-costs eval/results/api.csv
 """
 import argparse
 import csv
@@ -54,9 +66,12 @@ from langchain_core.callbacks import UsageMetadataCallbackHandler
 from langchain_core.outputs import ChatGeneration, LLMResult
 from langchain_core.tracers.context import register_configure_hook
 
+from financial_analyst_agent.pricing import PricingError, cost_usd, model_prices, pricing_version
+
 ROOT = Path(__file__).resolve().parents[1]
 QUESTIONS_CSV = ROOT / 'eval' / 'questions.csv'
 DEFAULT_IDS = list(range(1, 41))  # las 40 con `expected_route`
+DEFAULT_MAX_COST_USD = 1.00
 
 # Pregunta de calentamiento: no está en el CSV y su resultado no se guarda.
 WARMUP_QUESTION = 'In one sentence, what is a 10-K annual report?'
@@ -64,7 +79,7 @@ WARMUP_QUESTION = 'In one sentence, what is a 10-K annual report?'
 COLUMNS = [
     'id', 'type', 'question', 'expected_route', 'route', 'answer', 'sql', 'sources',
     'contexts_json', 'time_s', 'llm_calls', 'input_tokens', 'output_tokens', 'total_tokens',
-    'tokens_incomplete', 'error', 'profile', 'model',
+    'cost_usd', 'tokens_incomplete', 'error', 'profile', 'model',
 ]
 
 logger = logging.getLogger('run_benchmark')
@@ -164,15 +179,43 @@ def load_questions(ids: list[int], path: Path = QUESTIONS_CSV) -> list[dict]:
     return [rows[i] for i in ids]
 
 
-def done_ids(path: Path) -> set[int]:
-    """Ids ya guardados en el CSV de salida (para `--resume`)."""
-    if not path.exists():
-        return set()
+def read_rows(path: Path) -> list[dict]:
+    """Filas de un CSV de este script; falla si las columnas son otras."""
     with path.open(encoding='utf-8', newline='') as f:
         reader = csv.DictReader(f)
         if reader.fieldnames != COLUMNS:
             raise SystemExit(f'{path} has other columns than this script; use a new --output')
-        return {int(row['id']) for row in reader}
+        return list(reader)
+
+
+def done_ids(path: Path) -> set[int]:
+    """Ids ya guardados en el CSV de salida (para `--resume`)."""
+    return {int(row['id']) for row in read_rows(path)} if path.exists() else set()
+
+
+def row_cost(row: dict) -> float:
+    """`cost_usd` de una fila con los precios actuales (lanza PricingError si no hay precio)."""
+    return round(cost_usd(row['model'], int(row['input_tokens']), int(row['output_tokens'])), 8)
+
+
+def recompute_costs(path: Path) -> float:
+    """Reescribe `cost_usd` de cada fila con los precios actuales; devuelve el total."""
+    rows = read_rows(path)
+    for row in rows:
+        row['cost_usd'] = row_cost(row)
+    tmp = path.with_name(path.name + '.tmp')
+    with tmp.open('w', encoding='utf-8', newline='') as f:
+        writer = csv.DictWriter(f, fieldnames=COLUMNS)
+        writer.writeheader()
+        writer.writerows(rows)
+    tmp.replace(path)
+    meta_path = path.with_name(path.name + '.meta.json')
+    if meta_path.exists():
+        meta = json.loads(meta_path.read_text(encoding='utf-8'))
+        meta['pricing_version'] = pricing_version()
+        meta['costs_recomputed_at'] = datetime.now(timezone.utc).isoformat(timespec='seconds')
+        write_meta(meta_path, meta)
+    return sum(row['cost_usd'] for row in rows)
 
 
 def git_commit() -> str:
@@ -253,20 +296,54 @@ def write_meta(path: Path, meta: dict) -> None:
     path.write_text(json.dumps(meta, indent=2, ensure_ascii=False) + '\n', encoding='utf-8')
 
 
+def run_loop(pending: list[dict], run_one, save, max_cost_usd: float,
+             spent: float = 0.0) -> tuple[int, float, str | None]:
+    """Ejecuta las preguntas con tope de costo; devuelve (ejecutadas, costo acumulado, motivo de parada).
+
+    El tope se comprueba antes de cada pregunta: la que lo supera se guarda
+    entera y la corrida se detiene antes de la siguiente.
+    """
+    executed = 0
+    for n, question in enumerate(pending, 1):
+        if spent > max_cost_usd:
+            return executed, spent, (f'max cost reached: {spent:.6f} USD > {max_cost_usd} USD, '
+                                     f'stopped before id {question["id"]}')
+        row = run_one(question)
+        row['cost_usd'] = row_cost(row)
+        spent += row['cost_usd']
+        executed += 1
+        save(row, n)
+    return executed, spent, None
+
+
 # =============================================================================
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__.split('\n')[0])
-    parser.add_argument('--profile', required=True, help='perfil de config/models.yaml (local o api)')
-    parser.add_argument('--output', required=True, type=Path, help='CSV de salida')
+    parser.add_argument('--profile', help='perfil de config/models.yaml (local o api)')
+    parser.add_argument('--output', type=Path, help='CSV de salida')
     parser.add_argument('--ids', help='ids a ejecutar, p. ej. 1,14,26-28 (por defecto 1-40)')
     parser.add_argument('--resume', action='store_true', help='salta los ids que ya están en --output')
     parser.add_argument('--trace', action='store_true', help='envía trazas a Langfuse (apagado por defecto)')
-    return parser.parse_args(argv)
+    parser.add_argument('--max-cost-usd', type=float, default=DEFAULT_MAX_COST_USD,
+                        help=f'tope de costo acumulado en USD (por defecto {DEFAULT_MAX_COST_USD:.2f})')
+    parser.add_argument('--recompute-costs', type=Path, metavar='CSV',
+                        help='recalcula cost_usd de un CSV guardado y termina, sin ejecutar el agente')
+    args = parser.parse_args(argv)
+    if not args.recompute_costs and not (args.profile and args.output):
+        parser.error('--profile and --output are required (unless --recompute-costs)')
+    return args
 
 
 def main(argv: list[str] | None = None) -> None:
     args = parse_args(argv)
     logging.basicConfig(level=logging.WARNING, format='%(levelname)s %(name)s: %(message)s')
+    if args.recompute_costs:
+        try:
+            total = recompute_costs(args.recompute_costs)
+        except PricingError as exc:
+            raise SystemExit(str(exc)) from exc
+        print(f'cost_usd recomputed with pricing version {pricing_version()}: total {total:.6f} USD')
+        return
 
     # Antes de importar el agente: `load_dotenv` no sobrescribe variables ya puestas.
     os.environ['LLM_PROFILE'] = args.profile
@@ -279,6 +356,10 @@ def main(argv: list[str] | None = None) -> None:
     from financial_analyst_agent.llm import profile_settings
 
     settings = profile_settings(args.profile)
+    try:
+        model_prices(settings['model'])  # sin precio, falla antes de gastar nada
+    except PricingError as exc:
+        raise SystemExit(str(exc)) from exc
     output: Path = args.output
     meta_path = output.with_name(output.name + '.meta.json')
     if output.exists() and not args.resume:
@@ -286,7 +367,9 @@ def main(argv: list[str] | None = None) -> None:
     output.parent.mkdir(parents=True, exist_ok=True)
 
     questions = load_questions(parse_ids(args.ids))
-    skip = done_ids(output) if args.resume else set()
+    previous = read_rows(output) if args.resume and output.exists() else []
+    skip = {int(row['id']) for row in previous}
+    spent = sum(float(row['cost_usd'] or 0) for row in previous)
     pending = [q for q in questions if int(q['id']) not in skip]
 
     meta = {
@@ -295,10 +378,11 @@ def main(argv: list[str] | None = None) -> None:
         'profile': args.profile, 'provider': settings['provider'], 'model': settings['model'],
         'temperature': settings['temperature'], 'recursion_limit': RECURSION_LIMIT,
         'require_sql_approval': False, 'trace': args.trace,
+        'pricing_version': pricing_version(), 'max_cost_usd': args.max_cost_usd,
         'questions_csv': str(QUESTIONS_CSV.relative_to(ROOT)),
         'n_questions': len(questions), 'ids': [int(q['id']) for q in questions],
         'resumed_skipped_ids': sorted(skip), 'warmup_question': WARMUP_QUESTION,
-        'trace_ids': {},
+        'trace_ids': {}, 'stopped_reason': None,
     }
     write_meta(meta_path, meta)
 
@@ -309,20 +393,29 @@ def main(argv: list[str] | None = None) -> None:
     run_agent(WARMUP_QUESTION, recursion_limit=RECURSION_LIMIT, require_sql_approval=False)
     print(f'  warm-up took {time.perf_counter() - warm:.1f} s')
 
-    for n, question in enumerate(pending, 1):
-        row = run_question(question, run_agent, RECURSION_LIMIT)
-        row.update(profile=args.profile, model=settings['model'])
+    def save(row: dict, n: int) -> None:
         append_row(output, row)
         if args.trace:
             meta['trace_ids'][row['id']] = observability.last_trace_id()
             write_meta(meta_path, meta)
         print(f"[{n}/{len(pending)}] id={row['id']} route={row['route'] or '-'} "
-              f"time={row['time_s']:.1f}s calls={row['llm_calls']} tokens={row['total_tokens']}"
+              f"time={row['time_s']:.1f}s calls={row['llm_calls']} tokens={row['total_tokens']} "
+              f"cost={row['cost_usd']:.6f}"
               f"{' (incomplete)' if row['tokens_incomplete'] else ''} error={row['error'] or '-'}",
               flush=True)
 
+    def run_one(question: dict) -> dict:
+        row = run_question(question, run_agent, RECURSION_LIMIT)
+        row.update(profile=args.profile, model=settings['model'])
+        return row
+
+    executed, spent, meta['stopped_reason'] = run_loop(pending, run_one, save, args.max_cost_usd, spent)
+    if meta['stopped_reason']:
+        print(f"STOP: {meta['stopped_reason']}")
+
     meta['finished_at'] = datetime.now(timezone.utc).isoformat(timespec='seconds')
-    meta['n_executed'] = len(pending)
+    meta['n_executed'] = executed
+    meta['cost_usd_total'] = round(spent, 8)
     write_meta(meta_path, meta)
     observability.flush()
 

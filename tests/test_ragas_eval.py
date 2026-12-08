@@ -145,3 +145,21 @@ def test_score_benchmark_retries_nan_once_and_reports_both_means(tmp_path):
     calls.clear()
     re_.score_benchmark(answers, output, 'judge', '2026-12-08', scorer=fake_scorer)
     assert calls == []
+
+
+def test_score_benchmark_file_accepts_a_relative_path(tmp_path, monkeypatch):
+    source = re_.PROJECT_ROOT / 'eval' / 'results' / 'dev' / 'test_relative_src.csv'
+    source.parent.mkdir(parents=True, exist_ok=True)
+    pd.read_csv(benchmark_csv(tmp_path)).to_csv(source, index=False)
+    monkeypatch.chdir(re_.PROJECT_ROOT)
+    monkeypatch.setattr(re_, 'score_benchmark', lambda answers, *a, **k: pd.DataFrame(
+        [{'id': a['id'], 'no_answer': False, 'attempts': 0, 'faithfulness': math.nan,
+          'answer_relevancy': math.nan, 'faithfulness_scorable': False,
+          'answer_relevancy_scorable': False} for a in answers]))
+    try:
+        summary = re_.score_benchmark_file(source.relative_to(re_.PROJECT_ROOT), tmp_path / 'out.csv', 'judge')
+    finally:
+        source.unlink()
+    assert summary['rows'] == 3
+    meta = json.loads((tmp_path / 'out.csv.meta.json').read_text())
+    assert meta['source_csv'] == 'eval/results/dev/test_relative_src.csv'

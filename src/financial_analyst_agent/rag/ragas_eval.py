@@ -365,7 +365,7 @@ def score_benchmark_file(source: Path, output: Path, judge_model: str) -> dict:
     meta = {
         'started_at': time.strftime('%Y-%m-%dT%H:%M:%S%z'),
         'scoring_commit': f'{commit}-dirty' if dirty else commit,
-        'source_csv': source.relative_to(PROJECT_ROOT).as_posix(),
+        'source_csv': source.resolve().relative_to(PROJECT_ROOT).as_posix(),
         'source_sha256': hashlib.sha256(source.read_bytes()).hexdigest(),
         'source_commit': source_meta.get('commit'),
         'generator_profile': answers[0]['profile'] if answers else None,

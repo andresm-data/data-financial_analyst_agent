@@ -87,3 +87,61 @@ def test_build_results_keeps_every_question_and_config():
     assert results.loc[0, 'k'] == 5
     assert 'NaN en id=[2]' in re_.summary(results)
     assert 'I do not know: 1/3' in re_.summary(results)
+
+
+# --- Puntuar un CSV del benchmark (juez falso, sin modelos) -------------------
+def benchmark_csv(tmp_path):
+    rows = pd.DataFrame([
+        {'id': 2, 'type': 'text', 'question': 'q2', 'route': 'text', 'answer': 'a2',
+         'contexts_json': json.dumps(['c']), 'profile': 'local', 'model': 'm'},
+        {'id': 1, 'type': 'text', 'question': 'q1', 'route': 'numbers', 'answer': 'a1',
+         'contexts_json': '[]', 'profile': 'local', 'model': 'm'},
+        {'id': 3, 'type': 'figure', 'question': 'q3', 'route': 'numbers', 'answer': 'a3',
+         'contexts_json': '[]', 'profile': 'local', 'model': 'm'},
+        {'id': 4, 'type': 'text', 'question': 'q4', 'route': 'text', 'answer': '',
+         'contexts_json': '[]', 'profile': 'local', 'model': 'm'},
+    ])
+    path = tmp_path / 'bench.csv'
+    rows.to_csv(path, index=False)
+    return path
+
+
+def test_load_benchmark_answers_keeps_only_text_rows_in_id_order(tmp_path):
+    answers = re_.load_benchmark_answers(benchmark_csv(tmp_path))
+
+    assert [a['id'] for a in answers] == [1, 2, 4]
+    assert answers[1]['contexts'] == ['c']
+    assert re_.scorable_metrics(answers[0]) == ['answer_relevancy']  # sin fragmentos
+    assert re_.scorable_metrics(answers[1]) == re_.METRICS
+    assert re_.scorable_metrics(answers[2]) == []  # sin respuesta
+
+
+def test_score_benchmark_retries_nan_once_and_reports_both_means(tmp_path):
+    answers = re_.load_benchmark_answers(benchmark_csv(tmp_path))
+    calls = []
+
+    def fake_scorer(rows, judge, metrics):
+        calls.append((rows[0]['id'], tuple(metrics)))
+        out = pd.DataFrame(math.nan, index=[0], columns=re_.METRICS)
+        for m in metrics:
+            out[m] = math.nan if (rows[0]['id'], m) == (2, 'faithfulness') else 0.8
+        return out
+
+    output = tmp_path / 'ragas.csv'
+    results = re_.score_benchmark(answers, output, 'judge', '2026-12-08', scorer=fake_scorer)
+
+    assert (2, ('faithfulness',)) in calls  # reintento solo de la métrica con NaN
+    assert results['attempts'].tolist() == [1, 2, 0]
+    summary = re_.benchmark_summary(results)
+    assert summary['faithfulness']['n_scorable'] == 1
+    assert summary['faithfulness']['unscorable_ids'] == [1, 4]
+    assert summary['faithfulness']['nan_after_retry_ids'] == [2]
+    assert summary['faithfulness']['mean_scored'] is None
+    assert summary['answer_relevancy']['n_scored'] == 2
+    assert summary['answer_relevancy']['mean_scored'] == 0.8
+    assert summary['answer_relevancy']['mean_unscorable_as_zero'] == pytest.approx(1.6 / 3, abs=1e-4)
+
+    # Retomar no repite nada: todo está guardado y el NaN ya tuvo su reintento.
+    calls.clear()
+    re_.score_benchmark(answers, output, 'judge', '2026-12-08', scorer=fake_scorer)
+    assert calls == []

@@ -87,7 +87,7 @@ def test_profile_comes_from_argument_then_env_then_yaml(monkeypatch):
 
 
 def test_unknown_profile_lists_the_available_ones():
-    with pytest.raises(llm.LLMConfigError, match="Unknown LLM profile 'gpt'.*local, local_phi, api"):
+    with pytest.raises(llm.LLMConfigError, match="Unknown LLM profile 'gpt'.*local, local_phi, local_alt, api"):
         llm.get_llm('gpt')
 
 

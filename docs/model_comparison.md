@@ -56,3 +56,65 @@ There is no overall winner; each model is better on different columns:
 4. The 40 questions were used both to evaluate and, below, to diagnose failures. Any improvement proposed here must be validated on new questions that were not used to diagnose.
 5. One run per model at temperature 0, so the table does not show variance between runs; the API model was not evaluated.
 6. Latency was measured on one CPU machine (no GPU) with other unrelated containers running, the same for both runs.
+
+## Failure analysis
+
+### Severity rule (fixed before choosing)
+
+1. **Worst: a wrong answer stated with confidence**: a wrong figure, a wrong bank or a claim that the retrieved chunks contradict or do not support, with no warning to the user.
+2. **Then: an unjustified refusal or "I do not know"** when the data or the chunks hold the answer.
+3. **Least severe: a clear, explicit error** (the agent says it failed) or a wrong route that still ends in a right answer.
+
+Within a level, failures that happen with both models come first. Between single-model failures of the same level, those that reverse the conclusion (opposite direction, wrong bank) or where two components fail come first. The 5 failures are chosen from both models; the sources are the saved fields of the benchmark CSVs, the RAGAS CSVs, `eval/results/model_comparison_sql.csv` (SQL re-executed read-only) and, for the expected values, SQL run by hand on the read-only database. No code was changed and no improvement below was implemented.
+
+### The five worst failures
+
+**1. Id 11 (`text`), both models: rising rates "increase" the value of MBS.** Level 1, both models.
+- Route: `text` (right) with both.
+- Expected: when rates rise, MBS market values decline, prepayments decrease and duration increases.
+- Got: `llama3.2:3b`: "Rising interest rates increase the value of residential MBS, as they reduce refinance activity, which in turn increases the value of MSRs." `phi4-mini`: "Rising interest rates generally increase the value of residential mortgage-backed securities (MBS) … which can lead to an increase in their market value."
+- Evidence: both runs retrieved the same 5 Truist FY2025 chunks, and chunk 0 (Risk Factors > Market Risks) says "Generally, when rates rise, market values will decline, prepayments of principal will decrease, and the duration of MBS will increase." Chunk 1 is about mortgage servicing rights (MSRs), whose value falls when rates fall. RAGAS faithfulness: 0.667 (`local`) and 0.0 (`local_alt`), another sign of judge noise.
+- Cause: **answer generation**. Retrieval found the right sentence; both models carried the MSR relationship over to MBS and reversed the direction.
+- Possible improvement: make the answer node quote, for each claim, the exact supporting sentence before answering, and check in code that each quote appears in a retrieved chunk. The quote also lets the reader see the source. A small change in `agent/answer.py` and its prompt.
+
+**2. Id 34 (`figure`), both models: Goldman Sachs revenue growth 2022–2025 of "1091.8%".** Level 1, both models.
+- Route: `numbers` (right) with both.
+- Expected: 23.1% ((58.283 − 47.365) / 47.365).
+- Got: `llama3.2:3b`: "… from USD 47.365 billion in 2022 to USD 58.283 billion in 2025, representing a growth of 1091.8%." `phi4-mini`: "Goldman Sachs' revenues grew by 1091.8% …".
+- Evidence: both SQL queries compute `100 * (new / 1e9 − old / 1e9)` (`llama3.2:3b` with scalar subqueries, `phi4-mini` with `MAX(CASE …)`), with no division by the old value. Rule 4 of the SQL prompt already says to compute percent changes as `100 * (new - old) / old` on the raw value; both models ignored it. `llama3.2:3b` also needed one repair after a `BinderException`.
+- Cause: **SQL generation**. The answer node then states the impossible figure without doubt.
+- Possible improvement: a deterministic check in `sql/validator.py` (sqlglot is already used): when a percent column (`pct`, `percent`, `growth`) is a multiplication by 100 of a subtraction with no division, reject the query with a clear message so the existing repair loop fixes it. Adding another worked example is not recommended: `sql_run5` showed examples get copied into the wrong question types.
+
+**3. Id 37 (`figure`), both models: largest asset growth 2015–2025.** Level 1, both models.
+- Route: `numbers` (right) with both.
+- Expected: Truist (TFC), +160.8%.
+- Got: `llama3.2:3b`: "… was TFC, with a percentage change of 0.0." `phi4-mini`: "JPMorgan Chase & Co. had the largest percentage growth … with a growth of 207320.19999999998%."
+- Evidence: `llama3.2:3b` reads each row once and uses the same `value` as the 2015 and the 2025 column, so every one of the 12 rows has `pct_change` 0.0; the answer names TFC by chance, since no row supports it. `phi4-mini` groups by company with `MAX(CASE …)` but multiplies the difference by 100 without dividing (same error as id 34) and orders by that amount, so it picks the bank with the largest absolute growth.
+- Cause: **SQL generation** with both models (no pairing of the two years per bank, or no division); with `llama3.2:3b`, also **answer generation**, which picks a bank from rows that are all equal.
+- Possible improvement: the check of failure 2 catches the `phi4-mini` query. For the "change between two years" pattern, which also fails in 36 and in the control questions 44–45, give the SQL tool a fixed, tested view or query template that returns old value, new value and percent change per bank, so the model only chooses metric and years.
+
+**4. Id 32 (`figure`), `phi4-mini`: "Citigroup had higher net income in fiscal year 2023".** Level 1, one model, reverses the conclusion.
+- Route: `numbers` (right).
+- Expected: Bank of America, by USD 17.1 billion.
+- Got: "Citigroup had higher net income in fiscal year 2023 by USD 17.077 billion (Citigroup | FY2023 | Financials)."
+- Evidence: the SQL returns one row `{bac_net_income_usd_bn: 26.305, c_net_income_usd_bn: 9.228, difference_usd_bn: -17.077}`: Citigroup minus BAC, no `higher` column, ordered by Citigroup's income. The row itself shows BAC is higher, but the answer names Citigroup and adds a citation that does not exist (the source is the table).
+- Cause: **SQL generation** (no `higher` column despite the "which is higher" worked example, reversed subtraction) and **answer generation** (misreads a negative difference as Citigroup's lead).
+- Possible improvement: for "which … higher" questions, decide the bank in code from the two values of the row (or require a `higher` column and send the query to repair when it is missing), and give the answer node the absolute difference.
+
+**5. Id 36 (`figure`), `llama3.2:3b`: Morgan Stanley net income change 2024–2025 of "88.84%".** Level 1, one model, two components fail.
+- Route: `numbers` (right).
+- Expected: 25.9% ((16.861 − 13.39) / 13.39).
+- Got: "The percentage change in Morgan Stanley's net income from fiscal year 2024 to 2025 was 88.83999999999993%."
+- Evidence: the SQL self-joins Morgan Stanley 2025 to 2024 on `metric` but never filters `metric = 'NetIncomeLoss'`, so it returns 6 rows, one per metric (888.4, 347.1, 20519.9, …), each `100 * (new − old)` in USD billions without dividing. The net income row would be 347.1. The answer reports 88.84, a value that is in no row (888.4 with the decimal point moved).
+- Cause: **SQL generation** (no metric filter, no division) and **answer generation** (picks one of 6 rows for a one-value question and copies the number wrong).
+- Possible improvement: a validator check that every alias of `financials` in a query has a `metric` filter; and in the answer node, when a one-value question returns several rows, say so instead of choosing one. Rounding the numbers before they go into the answer prompt (`format_rows`) would also reduce copy errors such as 888.3999… → 88.84.
+
+### Other failures not in the top five
+
+- Level 1, `phi4-mini`: id 33 returns 33.3% (deposits divided by three times themselves; expected 59.2%) and id 35 says deposits "changed by −97.017 billion" (reversed subtraction; expected +97.0). SQL generation.
+- Level 2, id 19, both models: `llama3.2:3b` sends it to `out_of_scope` and refuses ("I cannot give investment advice …"; **classifier**, as in `routing_run1`); `phi4-mini` routes it right but answers "I do not know" although chunks 1 and 2 hold the dividends ($8.1 billion) and the repurchases ($21.4 billion) (**answer generation**). Also `phi4-mini` id 18: "I do not know" while chunk 0 holds the answer (CET1 +$327 million "primarily due to earnings, largely offset by capital distributions …").
+- Level 3: `llama3.2:3b` id 23 goes to `both` instead of `text` but the answer is right ($144 million, performance management). `phi4-mini` id 31 has a reversed sign in the SQL (counted wrong by the comparator) but a right final answer.
+
+### Validating the improvements
+
+None of these changes was made. These 40 questions are the evaluation set and were used here to diagnose the failures, so any change derived from them must be measured on new questions that were not used for diagnosis (the SQL work already showed the risk: 80% on the 15 tuning questions, 40% on the 5 control ones).

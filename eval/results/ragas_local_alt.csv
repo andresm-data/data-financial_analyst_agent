@@ -1,0 +1,154 @@
+id,question,route,answer,no_answer,n_contexts,faithfulness,answer_relevancy,faithfulness_scorable,answer_relevancy_scorable,attempts,generator_profile,generator_model,judge_model,judge_temperature,embeddings_model,run_date
+1,"How could a default by another member of a central counterparty (CCP) cause losses for JPMorgan Chase, according to its 2025 10-K?",text,"A default by another member of a central counterparty (CCP) could cause JPMorgan Chase to incur losses due to requirements that each member of the CCP absorb a portion of those losses. (JPMorgan Chase | FY2025 | Risk Factors > Credit)
+
+Sources:
+  - JPMorgan Chase | FY2025 | Risk Factors > Credit
+  - JPMorgan Chase | FY2025 | Risk Factors > Liquidity",False,5,0.5,0.7937930906996221,True,True,1,local_alt,phi4-mini,qwen2.5:3b,0.0,BAAI/bge-small-en-v1.5,2026-12-08
+2,"Besides higher net interest income, what negative outcomes of higher interest rates does JPMorgan Chase list in its 2025 10-K?",text,"JPMorgan Chase lists several negative outcomes of higher interest rates in its 2025 10-K, including fewer originations of commercial and residential real estate loans, losses on underwriting exposures or increases in client-specific downgrades, increased financing costs for clients leading to a higher allowance for credit losses and higher net charge-offs, the loss of deposits as customers transition to higher-yielding products, losses on available-for-sale securities held in the investment securities portfolio, less liquidity in the financial markets, and higher funding costs. (JPMorgan Chase | FY2025 | Risk Factors > Market, JPMorgan Chase | FY2025 | Risk Factors > Market, JPMorgan Chase | FY2025 | Management's Discussion and Analysis > CONSOLIDATED RESULTS OF OPERATIONS)
+
+Sources:
+  - JPMorgan Chase | FY2025 | Risk Factors > Market
+  - JPMorgan Chase | FY2025 | Management's Discussion and Analysis > EXECUTIVE OVERVIEW
+  - JPMorgan Chase | FY2025 | Management's Discussion and Analysis > CONSOLIDATED RESULTS OF OPERATIONS
+  - JPMorgan Chase | FY2025 | Management's Discussion and Analysis > CONSUMER & COMMUNITY BANKING",False,5,0.0,0.9584105729357395,True,True,1,local_alt,phi4-mini,qwen2.5:3b,0.0,BAAI/bge-small-en-v1.5,2026-12-08
+3,Which types of threat actors does JPMorgan Chase name as perpetrators of cyber attacks in its 2025 10-K?,text,"JPMorgan Chase names the following types of threat actors as perpetrators of cyber attacks in its 2025 10-K: individuals or groups sponsored by hostile countries or terrorist organizations, cyber-criminals, and hacktivists engaged in using technology to promote a political or social agenda. (JPMorgan Chase | FY2025 | Risk Factors > Operational)
+
+Sources:
+  - JPMorgan Chase | FY2025 | Risk Factors > Operational
+  - JPMorgan Chase | FY2025 | Risk Factors > Strategic",False,5,1.0,0.9937592125908511,True,True,1,local_alt,phi4-mini,qwen2.5:3b,0.0,BAAI/bge-small-en-v1.5,2026-12-08
+4,"How might JPMorgan Chase have to modify its business in response to changes in law or supervisory expectations, according to its 2025 10-K?",text,"JPMorgan Chase may have to modify its business in response to changes in law or supervisory expectations by:
+- Limiting the products and services it offers
+- Increasing the prices it charges for products and services
+- Reducing the liquidity it provides through market-making activities
+- Absorbing losses from fraudulent transactions
+- Disposing of certain assets at disadvantageous times or prices
+- Forgoing business opportunities
+- Restricting its business activities (JPMorgan Chase | FY2025 | Risk Factors > Legal and Regulatory).
+
+Sources:
+  - JPMorgan Chase | FY2025 | Risk Factors > Legal and Regulatory
+  - JPMorgan Chase | FY2025 | Risk Factors > Strategic",False,5,1.0,0.9077260703515987,True,True,1,local_alt,phi4-mini,qwen2.5:3b,0.0,BAAI/bge-small-en-v1.5,2026-12-08
+5,Which systemic risks does Citigroup say could increase its credit costs in its 2025 10-K?,text,"Systemic risks that could increase Citigroup's credit costs in its 2025 10-K include leveraged finance, non-bank financial institutions, private credit, and AI (Citigroup | FY2025 | Risk Factors > CREDIT RISKS).
+
+Sources:
+  - Citigroup | FY2025 | Risk Factors > CREDIT RISKS
+  - Citigroup | FY2025 | Risk Factors > STRATEGIC RISKS",False,5,0.5,0.9541371687049137,True,True,1,local_alt,phi4-mini,qwen2.5:3b,0.0,BAAI/bge-small-en-v1.5,2026-12-08
+6,"Why could a flattening or inversion of the yield curve hurt Citigroup's net interest income, according to its 2025 10-K?",text,"A flattening or inversion of the yield curve could hurt Citigroup's net interest income because Citi typically pays interest on deposits based on shorter-term interest rates and earns money on loans based on longer-term interest rates. If the spread between these rates decreases or if shorter-term rates exceed longer-term rates, Citigroup's net interest income could be adversely affected (Citigroup | FY2025 | Risk Factors).
+
+Sources:
+  - Citigroup | FY2025 | Risk Factors > MARKET-RELATED RISKS
+  - Citigroup | FY2025 | Management's Discussion and Analysis > MARKET RISK OF NON-TRADING PORTFOLIOS > Scenario Analysis
+  - Citigroup | FY2025 | Management's Discussion and Analysis > MARKET RISK OF NON-TRADING PORTFOLIOS > Changes in Foreign Exchange Rates—Impacts on AOCI
+  - Citigroup | FY2025 | Management's Discussion and Analysis > CITI’S MULTIYEAR TRANSFORMATION",False,5,1.0,0.9234655224224734,True,True,1,local_alt,phi4-mini,qwen2.5:3b,0.0,BAAI/bge-small-en-v1.5,2026-12-08
+7,Which cyberattack techniques does Citigroup say are used against its systems in its 2025 10-K?,text,"Citigroup mentions the following cyberattack techniques in its 2025 10-K: phishing, malware, ransomware, computer viruses, exploitation of vulnerabilities, denial of service attacks, hacking, malicious software installations, and data breaches (Citigroup | FY2025 | Risk Factors > OPERATIONAL RISKS).
+
+Sources:
+  - Citigroup | FY2025 | Risk Factors > OPERATIONAL RISKS
+  - Citigroup | FY2025 | Management's Discussion and Analysis > OPERATIONAL RISK > Overview",False,5,0.7777777777777778,0.9752045639567388,True,True,1,local_alt,phi4-mini,qwen2.5:3b,0.0,BAAI/bge-small-en-v1.5,2026-12-08
+8,"How do third parties increase Citigroup's cybersecurity risk, according to its 2025 10-K?",text,"Third parties increase Citigroup's cybersecurity risk by posing cybersecurity risks, particularly where activities of customers are beyond Citi’s security and control systems. This includes third parties with which Citi does business, as well as retailers and other third parties with which Citi’s customers do business, and any such third parties’ downstream service providers. These relationships allow for the storage and processing of customer information by third-party hosting of, or access to, Citi websites, which could lead to compromise or the potential to introduce vulnerable or malicious code, resulting in security breaches or business disruptions impacting Citi customers, employees or operations. (Citigroup | FY2025 | Risk Factors > OPERATIONAL RISKS)
+
+Sources:
+  - Citigroup | FY2025 | Risk Factors > OPERATIONAL RISKS",False,5,0.8,0.8843736002547514,True,True,1,local_alt,phi4-mini,qwen2.5:3b,0.0,BAAI/bge-small-en-v1.5,2026-12-08
+9,"Which regulatory capital buffers must Citigroup hold that affect its ability to return capital to shareholders, according to its 2025 10-K?",text,"Citigroup must hold a Global Systemically Important Bank (GSIB) surcharge and a Stress Capital Buffer (SCB) based upon the results of the annual CCAR process required by the FRB (Citigroup | FY2025 | Risk Factors > STRATEGIC RISKS). (financials table)
+
+Sources:
+  - Citigroup | FY2025 | Risk Factors > STRATEGIC RISKS
+  - Citigroup | FY2025 | Risk Factors > MARKET-RELATED RISKS
+  - Citigroup | FY2025 | Risk Factors > COMPLIANCE RISKS",False,5,0.8,0.7473650255663656,True,True,1,local_alt,phi4-mini,qwen2.5:3b,0.0,BAAI/bge-small-en-v1.5,2026-12-08
+10,"Why might Truist's credit losses exceed its reserves, according to its 2025 10-K?",text,"Credit losses may exceed the amount of the Company’s reserves due to changing economic conditions, falling collateral values, falling commodity prices, higher unemployment, losses on a client or sector where Truist has an outsized exposure, or other factors such as changes in borrower behavior or borrower composition (Truist Financial Corp | FY2025 | Risk Factors > Credit Risks).
+
+Sources:
+  - Truist Financial Corp | FY2025 | Risk Factors > Credit Risks
+  - Truist Financial Corp | FY2025 | Management's Discussion and Analysis > Financial Results
+  - Truist Financial Corp | FY2025 | Management's Discussion and Analysis > Asset Quality",False,5,1.0,0.826899149288823,True,True,1,local_alt,phi4-mini,qwen2.5:3b,0.0,BAAI/bge-small-en-v1.5,2026-12-08
+11,"How do rising interest rates affect Truist's mortgage-backed securities (MBS), according to its 2025 10-K?",text,"Rising interest rates generally increase the value of residential mortgage-backed securities (MBS) held by Truist Financial Corp. This is because higher interest rates typically lead to reduced prepayment speeds, as fewer borrowers refinance their mortgages when rates are high. As a result, the duration of MBS increases, which can lead to an increase in their market value. (Truist Financial Corp | FY2025 | Risk Factors > Market Risks)
+
+Sources:
+  - Truist Financial Corp | FY2025 | Risk Factors > Market Risks
+  - Truist Financial Corp | FY2025 | Management's Discussion and Analysis > Mortgage Servicing Rights
+  - Truist Financial Corp | FY2025 | Management's Discussion and Analysis > Investment Activities
+  - Truist Financial Corp | FY2025 | Management's Discussion and Analysis > Financial Results",False,5,0.0,0.8758001026084471,True,True,1,local_alt,phi4-mini,qwen2.5:3b,0.0,BAAI/bge-small-en-v1.5,2026-12-08
+12,"How could Truist's funding costs increase if it cannot compete effectively for deposits, according to its 2025 10-K?",text,"If Truist cannot compete effectively for deposits, its funding costs could increase if it is required to raise interest rates to avoid deposit attrition or to replace deposits with wholesale funding. (Truist Financial Corp | FY2025 | Risk Factors > Liquidity Risks)
+
+Sources:
+  - Truist Financial Corp | FY2025 | Risk Factors > Liquidity Risks
+  - Truist Financial Corp | FY2025 | Risk Factors > Market Risks
+  - Truist Financial Corp | FY2025 | Risk Factors > Additional Risks",False,5,1.0,0.7486678075181897,True,True,1,local_alt,phi4-mini,qwen2.5:3b,0.0,BAAI/bge-small-en-v1.5,2026-12-08
+13,"What enforcement actions can U.S. authorities take against Truist for BSA/AML or OFAC sanctions violations, according to its 2025 10-K?",text,"U.S. authorities can assess significant civil and criminal monetary penalties, fines, and restitution; issue cease and desist or prohibition orders; initiate injunctive actions against financial institutions and institution-affiliated parties; and impose restrictions on business, including bank and BHC mergers and acquisitions (Truist Financial Corp | FY2025 | Risk Factors > Compliance, Regulatory, and Legal Risks).
+
+Sources:
+  - Truist Financial Corp | FY2025 | Risk Factors > Compliance, Regulatory, and Legal Risks
+  - Truist Financial Corp | FY2025 | Management's Discussion and Analysis > Financial Crimes Risk",False,5,1.0,0.7451779970431321,True,True,1,local_alt,phi4-mini,qwen2.5:3b,0.0,BAAI/bge-small-en-v1.5,2026-12-08
+14,"What drove the increase in Bank of America's net interest income in 2025, according to its 2025 10-K?",text,"Net interest income increased $4.0 billion to $60.1 billion in 2025 compared to 2024. Net interest income increased primarily due to higher net interest income related to Global Markets activity, fixed-asset repricing, and deposit and loan growth, partially offset by the impact of lower interest rates and one less day of interest accrual (Bank of America | FY2025 | Management's Discussion and Analysis > Net Interest Income).
+
+Sources:
+  - Bank of America | FY2025 | Management's Discussion and Analysis > Net Interest Income
+  - Bank of America | FY2025 | Management's Discussion and Analysis > Financial Highlights
+  - Bank of America | FY2025 | Management's Discussion and Analysis > Global Markets
+  - Bank of America | FY2025 | Management's Discussion and Analysis > Consumer Banking
+  - Bank of America | FY2025 | Management's Discussion and Analysis > Capital Composition and Ratios",False,5,0.7142857142857143,0.9314316681969803,True,True,1,local_alt,phi4-mini,qwen2.5:3b,0.0,BAAI/bge-small-en-v1.5,2026-12-08
+15,"Why did Bank of America's market making and similar activities revenue decrease in 2025, according to its 2025 10-K?",text,"Market making and similar activities decreased $953 million in 2025 compared to 2024 primarily driven by lower trading revenue from credit products in Fixed Income, Currencies and Commodities (FICC) and lower income from derivatives used in foreign currency risk management activities (Bank of America | FY2025 | Management's Discussion and Analysis > Global Markets).
+
+Sources:
+  - Bank of America | FY2025 | Management's Discussion and Analysis > Noninterest Income
+  - Bank of America | FY2025 | Management's Discussion and Analysis > Global Corporate, Global Commercial and Business Banking
+  - Bank of America | FY2025 | Management's Discussion and Analysis > Financial Highlights
+  - Bank of America | FY2025 | Management's Discussion and Analysis > Global Markets",False,5,1.0,0.8917879071326138,True,True,1,local_alt,phi4-mini,qwen2.5:3b,0.0,BAAI/bge-small-en-v1.5,2026-12-08
+16,"What drove the increase in Bank of America's total noninterest expense in 2025, according to its 2025 10-K?",text,"Total noninterest expense increased $2.9 billion to $69.7 billion in 2025 compared to 2024. The increase was primarily driven by continued investments in the business, including people, technology and marketing, as well as higher revenue-related expenses, partially offset by a reduction in the Corporation’s accrual in 2025 for the Federal Deposit Insurance Corporation (FDIC) special assessment compared to an increase in the accrual in 2024. (Bank of America | FY2025 | Management's Discussion and Analysis > Noninterest Expense)
+
+Sources:
+  - Bank of America | FY2025 | Management's Discussion and Analysis > Noninterest Expense
+  - Bank of America | FY2025 | Management's Discussion and Analysis > Noninterest Income
+  - Bank of America | FY2025 | Management's Discussion and Analysis > Global Wealth & Investment Management
+  - Bank of America | FY2025 | Management's Discussion and Analysis > Global Markets
+  - Bank of America | FY2025 | Management's Discussion and Analysis > Financial Highlights",False,5,0.6,0.9247175700530335,True,True,1,local_alt,phi4-mini,qwen2.5:3b,0.0,BAAI/bge-small-en-v1.5,2026-12-08
+17,"Why did noninterest expense in Bank of America's Global Wealth & Investment Management (GWIM) segment increase in 2025, according to its 2025 10-K?",text,"Noninterest expense in Bank of America's Global Wealth & Investment Management (GWIM) segment increased $1.4 billion to $18.6 billion in 2025 compared to 2024. The increase was primarily driven by higher revenue-related incentives and investments in the business, including people and technology, as well as higher revenue-related expenses. (Bank of America | FY2025 | Management's Discussion and Analysis > Noninterest Expense)
+
+Sources:
+  - Bank of America | FY2025 | Management's Discussion and Analysis > Global Wealth & Investment Management
+  - Bank of America | FY2025 | Management's Discussion and Analysis > Noninterest Expense
+  - Bank of America | FY2025 | Management's Discussion and Analysis > Noninterest Income
+  - Bank of America | FY2025 | Management's Discussion and Analysis > Financial Highlights
+  - Bank of America | FY2025 | Management's Discussion and Analysis > Global Banking",False,5,1.0,0.9659132192516507,True,True,1,local_alt,phi4-mini,qwen2.5:3b,0.0,BAAI/bge-small-en-v1.5,2026-12-08
+18,"Why did Bank of America's CET1 capital increase by only $327 million in 2025, according to its 2025 10-K?",text,I do not know,True,5,,0.0,True,True,2,local_alt,phi4-mini,qwen2.5:3b,0.0,BAAI/bge-small-en-v1.5,2026-12-08
+19,"How much capital did Bank of America return to common shareholders through repurchases and dividends in 2025, according to its 2025 10-K?",text,I do not know,True,5,0.3333333333333333,0.0,True,True,1,local_alt,phi4-mini,qwen2.5:3b,0.0,BAAI/bge-small-en-v1.5,2026-12-08
+20,"What drove the increase in Morgan Stanley's Institutional Securities Equity net revenues in 2025, according to its 2025 10-K?",text,"The increase in Morgan Stanley's Institutional Securities Equity net revenues in 2025 was primarily driven by increased client activity and higher average client balances. (Morgan Stanley | FY2025 | Management's Discussion and Analysis > Business Segment Results)
+
+Sources:
+  - Morgan Stanley | FY2025 | Management's Discussion and Analysis > Fixed Income
+  - Morgan Stanley | FY2025 | Management's Discussion and Analysis > Business Segment Results
+  - Morgan Stanley | FY2025 | Management's Discussion and Analysis > Asset Management and Related Fees
+  - Morgan Stanley | FY2025 | Management's Discussion and Analysis > Transactional Revenues",False,5,0.0,0.9095091259020069,True,True,2,local_alt,phi4-mini,qwen2.5:3b,0.0,BAAI/bge-small-en-v1.5,2026-12-08
+21,"What drove the change in Morgan Stanley's Wealth Management net interest revenues in 2025, according to its 2025 10-K?",text,"Net interest revenues of $7,911 million in 2025 increased 8% compared with the prior year, primarily due to the cumulative impact of lending growth and changes in balance sheet mix, partially offset by the net effect of lower interest rates. (Morgan Stanley | FY2025 | Management's Discussion and Analysis > Net Interest)
+
+Sources:
+  - Morgan Stanley | FY2025 | Management's Discussion and Analysis > Income Statement Information
+  - Morgan Stanley | FY2025 | Management's Discussion and Analysis > Business Segment Results
+  - Morgan Stanley | FY2025 | Management's Discussion and Analysis > Net Income Applicable to Morgan Stanley
+  - Morgan Stanley | FY2025 | Management's Discussion and Analysis > Transactional Revenues
+  - Morgan Stanley | FY2025 | Management's Discussion and Analysis > Deferred Cash-Based Compensation",False,5,0.8,0.8536754399476987,True,True,1,local_alt,phi4-mini,qwen2.5:3b,0.0,BAAI/bge-small-en-v1.5,2026-12-08
+22,"Why did Morgan Stanley's firm-wide compensation and benefits expenses increase in 2025, according to its 2025 10-K?",text,"Morgan Stanley's firm-wide compensation and benefits expenses increased in 2025 primarily due to an increase in the formulaic payout to Wealth Management advisors and higher discretionary incentive compensation within Institutional Securities, both on higher revenues, and higher salary expenses (Morgan Stanley | FY2025 | Management's Discussion and Analysis > Non-Interest Expenses).
+
+Sources:
+  - Morgan Stanley | FY2025 | Management's Discussion and Analysis > Non-Interest Expenses
+  - Morgan Stanley | FY2025 | Management's Discussion and Analysis > Performance-based Income and Other
+  - Morgan Stanley | FY2025 | Management's Discussion and Analysis > Provision for Credit Losses",False,5,0.5,0.9427302654129037,True,True,1,local_alt,phi4-mini,qwen2.5:3b,0.0,BAAI/bge-small-en-v1.5,2026-12-08
+23,"What severance costs did Morgan Stanley recognize from its March 2025 workforce management action, and what was the action related to, according to its 2025 10-K?",text,"Morgan Stanley recognized severance costs of $144 million from its March 2025 workforce management action. The action was related to performance management and the alignment of their workforce to their business needs, rather than a change in strategy or exit of businesses (Morgan Stanley | FY2025 | Management's Discussion and Analysis > Non-Interest Expenses).
+
+Sources:
+  - Morgan Stanley | FY2025 | Management's Discussion and Analysis > Non-Interest Expenses
+  - Morgan Stanley | FY2025 | Management's Discussion and Analysis > Introduction
+  - Morgan Stanley | FY2025 | Management's Discussion and Analysis > Compensation Expense
+  - Morgan Stanley | FY2025 | Management's Discussion and Analysis > Assets Under Management or Supervision Rollforwards",False,5,1.0,0.9095594209949133,True,True,1,local_alt,phi4-mini,qwen2.5:3b,0.0,BAAI/bge-small-en-v1.5,2026-12-08
+24,"Why did the Federal Reserve reduce Morgan Stanley's stress capital buffer (SCB) in 2025, and to what level, according to its 2025 10-K?",text,"The Federal Reserve reduced Morgan Stanley's stress capital buffer (SCB) in 2025 to 4.3%, effective on October 1, 2025. This reduction was in response to Morgan Stanley seeking reconsideration of its preliminary SCB announced in June 2025. (Morgan Stanley | FY2025 | Management's Discussion and Analysis > Capital Plans, Stress Tests and the Stress Capital Buffer)
+
+Sources:
+  - Morgan Stanley | FY2025 | Management's Discussion and Analysis > Capital Plans, Stress Tests and the Stress Capital Buffer
+  - Morgan Stanley | FY2025 | Management's Discussion and Analysis > Proposed Changes to Capital Requirements
+  - Morgan Stanley | FY2025 | Management's Discussion and Analysis > Standardized Standardized Advanced",False,5,1.0,0.9125383815165543,True,True,1,local_alt,phi4-mini,qwen2.5:3b,0.0,BAAI/bge-small-en-v1.5,2026-12-08
+25,"What drove the increase in Morgan Stanley's credit risk RWA under the Standardized Approach in 2025, according to its 2025 10-K?",text,"The increase in Morgan Stanley's credit risk RWA under the Standardized Approach in 2025 was primarily due to higher Securities financing transactions, Commitments, guarantees and loans, Derivatives exposures, particularly in foreign exchange and equities, and Other credit risk (Morgan Stanley | FY2025 | Management's Discussion and Analysis > RWA Rollforward).
+
+Sources:
+  - Morgan Stanley | FY2025 | Management's Discussion and Analysis > RWA Rollforward
+  - Morgan Stanley | FY2025 | Management's Discussion and Analysis > Standardized Standardized Advanced
+  - Morgan Stanley | FY2025 | Management's Discussion and Analysis > G-SIB Capital Surcharge",False,5,0.0,0.9537475492064721,True,True,1,local_alt,phi4-mini,qwen2.5:3b,0.0,BAAI/bge-small-en-v1.5,2026-12-08

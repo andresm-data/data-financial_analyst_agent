@@ -1,0 +1,54 @@
+{
+  "started_at": "2026-12-08T18:17:47-0500",
+  "scoring_commit": "b5f9c9d817dd488bddadd69243321c479936b3e9-dirty",
+  "source_csv": "eval/results/local_alt.csv",
+  "source_sha256": "d3f0b211ac2fbd5cb8993b9b58c4fb11c5db7dda770c9ad28c28d41041f405fe",
+  "source_commit": "97800dcca9779eac082512f86ddb0879a29bd3a7",
+  "generator_profile": "local_alt",
+  "generator_model": "phi4-mini",
+  "judge_model": "qwen2.5:3b",
+  "judge_provider": "ollama",
+  "judge_temperature": 0.0,
+  "judge_num_ctx": 8192,
+  "judge_format": "json",
+  "embeddings_model": "BAAI/bge-small-en-v1.5",
+  "metrics": [
+    "faithfulness",
+    "answer_relevancy"
+  ],
+  "ragas_version": "0.4.4",
+  "questions": "type = text",
+  "n_rows": 25,
+  "answer_used_as_stored": "answer column as saved by run_benchmark.py, including the code-generated Sources block",
+  "nan_policy": "one retry of scorable metrics that came back NaN; remaining NaN reported",
+  "openai": "not used: judge and embeddings are passed explicitly (Ollama and local bge-small)",
+  "comparability_with_chunk_runs": "chunk_1000/chunk_500 used the local judge qwen2.5:3b at temperature 0 (not OpenAI). Same judge here, but those runs scored the RAG chain alone on 12 text questions, while this scores the full agent (classifier, routing, answer node with a Sources block) on 25: compare tendencies, not absolute values.",
+  "finished_at": "2026-12-08T19:49:51-0500",
+  "judge_seconds_this_session": 5524,
+  "summary": {
+    "rows": 25,
+    "no_answer": 2,
+    "retried_ids": [
+      18,
+      20
+    ],
+    "faithfulness": {
+      "n_scorable": 25,
+      "unscorable_ids": [],
+      "n_scored": 24,
+      "nan_after_retry_ids": [
+        18
+      ],
+      "mean_scored": 0.6802,
+      "mean_unscorable_as_zero": 0.653
+    },
+    "answer_relevancy": {
+      "n_scorable": 25,
+      "unscorable_ids": [],
+      "n_scored": 25,
+      "nan_after_retry_ids": [],
+      "mean_scored": 0.8212,
+      "mean_unscorable_as_zero": 0.8212
+    }
+  }
+}

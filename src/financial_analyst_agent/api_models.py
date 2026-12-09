@@ -83,3 +83,16 @@ class AskResponse(BaseModel):
         ]
         return cls(answer=state['answer'], route=state.get('route'), sources=sources,
                    sql=state.get('sql'), latency_ms=latency_ms)
+
+
+class HealthResponse(BaseModel):
+    """Estado del servidor. Se calcula sin llamar al modelo."""
+
+    status: str = Field(description="'ok', or 'unavailable' if the agent graph is not loaded.")
+    graph_loaded: bool
+    text_index_loaded: bool = Field(description='Chroma, embeddings and reranker preloaded.')
+    profile: str | None = Field(default=None, description='Model profile from config/models.yaml.')
+    provider: str | None = None
+    model: str | None = None
+    require_sql_approval: bool = Field(description='Always false: the API cannot resume a paused run.')
+    startup_seconds: float | None = None

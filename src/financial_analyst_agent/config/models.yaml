@@ -39,6 +39,18 @@ profiles:
     # salta mientras llegan tokens). La respuesta más larga medida: ~360 tokens.
     kwargs: {num_predict: 1024}
 
+  # Segundo modelo de la comparación de modelos (semana 6, sin claves de API).
+  # Mismos ajustes que `local_phi`: temperatura 0 y, como `local`, sin `num_ctx`
+  # (ventana por defecto del servidor). Solo añade el tope `num_predict` que
+  # phi4-mini necesita (ver `local_phi`). phi4-mini no muestra razonamiento.
+  local_alt:
+    provider: ollama
+    model: phi4-mini
+    temperature: 0
+    structured_output_method: json_schema
+    json_kwargs: {format: json}
+    kwargs: {num_predict: 1024}
+
   # API de OpenAI (opcional). Para usarla: pon OPENAI_API_KEY en el .env y
   # cambia `default_profile` a api. gpt-6-luna: el modelo pequeño más barato
   # vigente (docs de OpenAI, 2 Dic 2026), distinto del juez de RAGAS.

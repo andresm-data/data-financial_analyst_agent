@@ -118,3 +118,9 @@ Within a level, failures that happen with both models come first. Between single
 ### Validating the improvements
 
 None of these changes was made. These 40 questions are the evaluation set and were used here to diagnose the failures, so any change derived from them must be measured on new questions that were not used for diagnosis (the SQL work already showed the risk: 80% on the 15 tuning questions, 40% on the 5 control ones).
+
+## Default model decision (approved 2026-12-09)
+
+We keep `llama3.2:3b` (`local`) as the default model: on the 40 evaluation questions it answered 12/15 figure questions with correct SQL against 9/15 for `phi4-mini`, and it was faster (mean 114 s against 131 s, p95 156 s against 172 s), with no final errors in either model. `phi4-mini` routed better (40/40 against 38/40) and had higher RAGAS faithfulness (0.680 against 0.596), but these are differences of one or two questions measured with a small, noisy judge, while confident wrong figures from the SQL path are the most severe failures we found. The decision is provisional: the API model was not tested, the samples are small (25, 15 and 40 questions) and the gaps may shrink or reverse on new questions, so it should be checked again once the API run and a held-out question set are available.
+
+`default_profile` in `config/models.yaml` was already `local`, so the configuration did not change.

@@ -11,7 +11,14 @@ poetry run uvicorn financial_analyst_agent.api:app --reload      # development, 
 poetry run python -m financial_analyst_agent.api                 # same, without --reload
 ```
 
-Interactive docs with ready-made example questions: http://127.0.0.1:8000/docs
+Interactive docs: http://127.0.0.1:8000/docs. In `POST /ask` > "Try it out", the request body
+comes with ready-made examples (made up, not in `eval/questions.csv`):
+
+| Type | Example question | Expected route |
+|---|---|---|
+| Text | How does Goldman Sachs describe the risk of losing key employees in its 2023 10-K? | `text` |
+| Figures | Give me the net income Citigroup reported for 2016. | `numbers` |
+| Investment advice | Should I move my retirement savings into Truist shares this year? | `out_of_scope` |
 
 Startup takes about 8 s: it loads the agent graph, the bge-small embeddings, the Chroma index
 and the bge-reranker once, and logs `Startup finished in N s`. A question takes from a few
@@ -19,6 +26,30 @@ seconds to a few minutes with `llama3.2:3b` on CPU.
 
 The app lives inside the package (`financial_analyst_agent.api:app`), not in `src/api.py`:
 the repo uses the `src/` layout, so `src` itself is not a package.
+
+## Example with curl
+
+```bash
+curl -s -X POST http://127.0.0.1:8000/ask \
+  -H 'Content-Type: application/json' \
+  -d '{"question": "Give me the net income Citigroup reported for 2016."}'
+```
+
+Response (9 Dec 2026, profile `local`, llama3.2:3b on CPU):
+
+```json
+{
+  "answer": "Citigroup reported a net income of USD 14.912 billion for 2016. (financials table)\n\nSources:\n  - financials table (SQL query above; amounts in US dollars)",
+  "route": "numbers",
+  "sources": [],
+  "sql": "SELECT\n  value / 1e9 AS net_income_usd_bn\nFROM financials\nWHERE\n  company = 'C' AND metric = 'NetIncomeLoss' AND fiscal_year = 2016\nLIMIT 100",
+  "latency_ms": 120214
+}
+```
+
+```bash
+curl -s http://127.0.0.1:8000/health
+```
 
 ## Endpoints
 
@@ -44,7 +75,15 @@ Response (`AskResponse`):
 | `sql` | SQL run on the `financials` table, or `null`. |
 | `latency_ms` | Time spent in the agent, measured with `time.perf_counter`. |
 
-Errors:
+Status codes:
+
+| Code | When | Body |
+|---|---|---|
+| 200 | Answered, including expected failures and refusals (see below) | `AskResponse` |
+| 405 | Wrong method, for example `GET /ask` | `{"detail": "Method Not Allowed"}` |
+| 422 | Empty or blank question, missing `question`, more than 1000 characters, wrong type, extra field, or a body that is not JSON | FastAPI validation errors |
+| 500 | Unexpected exception | `{"detail": "The server could not answer this question because of an internal error."}` |
+| 503 | The agent graph was not loaded at startup | `{"detail": "The agent is not loaded yet. ..."}` |
 
 - **Expected agent failures** (a tool failed, Ollama is down, investment advice refused, step
   limit reached) are normal **200** responses with a clear message in `answer`. The API does not
@@ -87,8 +126,10 @@ profile's `api_key_env` is left out).
   `run_agent` call stores its checkpoints under a new `thread_id`. They are never deleted, so a
   long-running server slowly uses more memory. Restart it, or change the checkpointer, before any
   long-running use.
-- **One question at a time is realistic.** Ollama answers requests one after another on this
-  machine, so parallel `/ask` calls wait for each other; their `latency_ms` includes that wait.
+- **One model request at a time.** Ollama answers requests one after another on this machine,
+  so parallel `/ask` calls queue for the model; their `latency_ms` includes that wait. They do not
+  mix: each run has its own `thread_id` and state (checked by `scripts/check_api.py`).
+- **Slow on CPU.** With llama3.2:3b on CPU a question takes about 30 s (refusal) to 2 min (figures).
 
 ## Check
 
@@ -100,6 +141,8 @@ poetry run python scripts/check_api.py                         # real server, Ol
 `scripts/check_api.py` starts uvicorn in the background with its output in a log file, waits for
 `/health`, sends three made-up questions (text, figures, investment advice), prints each full
 response and validates it against `AskResponse`, runs the returned SQL by hand in read-only mode,
-checks that an empty question gets 422 and that `/health` answers while `/ask` is busy, then stops
-the server and checks that port 8000 is free. The questions are not in `eval/questions.csv` (the
+checks that `latency_ms` matches the time measured by the client, runs the negative cases
+(422, 405) and sends the text and figures questions at the same time to check that the answers
+do not mix and that `/health` still answers. Then it stops the server and checks that port 8000 is
+free; with `--keep-running` it leaves the server up to try `/docs` by hand. The questions are not in `eval/questions.csv` (the
 script and a unit test check it with `difflib`, similarity at most 0.8).

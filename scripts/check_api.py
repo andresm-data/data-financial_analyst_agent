@@ -6,14 +6,18 @@
 3. Envía tres preguntas inventadas (`api_models.EXAMPLE_QUESTIONS`: texto, cifras
    y consejo de inversión), muestra cada respuesta completa, la valida con
    `AskResponse` y revisa lo esperado de cada ruta. El SQL de la pregunta de
-   cifras se ejecuta a mano en DuckDB, en solo lectura.
-4. Prueba también que una pregunta vacía da 422 y que `/health` responde
-   mientras el agente trabaja.
-5. Detiene el servidor y comprueba que el puerto 8000 queda libre.
+   cifras se ejecuta a mano en DuckDB, en solo lectura. `latency_ms` se compara
+   con el tiempo real medido por el cliente.
+4. Pruebas negativas: pregunta vacía, campo ausente, pregunta demasiado larga y
+   cuerpo que no es JSON dan 422; `GET /ask` da 405; `/health` y `/docs` dan 200.
+5. Concurrencia: la pregunta de texto y la de cifras a la vez; cada una debe
+   recibir su propia respuesta. Mientras tanto, `/health` debe responder al momento.
+6. Detiene el servidor y comprueba que el puerto 8000 queda libre (salvo con
+   `--keep-running`, que lo deja en marcha para probar `/docs` a mano).
 
 Las preguntas no están en `eval/questions.csv` (se comprueba al empezar).
 
-Uso: `poetry run python scripts/check_api.py [--log ruta.log]`
+Uso: `poetry run python scripts/check_api.py [--log ruta.log] [--keep-running]`
 (sale con código 1 si alguna comprobación falla).
 """
 import argparse
@@ -27,15 +31,15 @@ import socket
 import subprocess
 import sys
 import tempfile
-import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import httpx
 
 from financial_analyst_agent.agent.refuse import refuse_message
 from financial_analyst_agent.api import HOST, PORT
-from financial_analyst_agent.api_models import EXAMPLE_QUESTIONS, AskResponse
+from financial_analyst_agent.api_models import EXAMPLE_QUESTIONS, MAX_QUESTION_CHARS, AskResponse
 from financial_analyst_agent.ingest.download_10k import PROJECT_ROOT
 from financial_analyst_agent.sql import db
 
@@ -43,6 +47,8 @@ BASE_URL = f'http://{HOST}:{PORT}'
 STARTUP_TIMEOUT = 180   # s: carga de embeddings, Chroma y reranker
 ASK_TIMEOUT = 600       # s: el modelo local en CPU puede tardar minutos
 MAX_SIMILARITY = 0.8
+# El servidor mide solo `run_agent`; el cliente suma HTTP, validación y JSON.
+MAX_LATENCY_GAP_MS = 2000
 QUESTIONS_CSV = PROJECT_ROOT / 'eval' / 'questions.csv'
 
 results: list[tuple[str, bool, str]] = []
@@ -109,19 +115,36 @@ def stop_server(server: subprocess.Popen) -> None:
 
 
 # =============================================================================
-def ask(client: httpx.Client, kind: str) -> AskResponse | None:
-    question = EXAMPLE_QUESTIONS[kind]
-    print(f'\n### {kind}: {question}')
+def post_question(client: httpx.Client, question: str) -> tuple[httpx.Response, int]:
+    """POST /ask y el tiempo real que vio el cliente, en ms."""
+    started = time.perf_counter()
     response = client.post('/ask', json={'question': question}, timeout=ASK_TIMEOUT)
-    print(f'HTTP {response.status_code}')
-    print(json.dumps(response.json(), indent=2, ensure_ascii=False))
+    return response, round((time.perf_counter() - started) * 1000)
+
+
+def validate(kind: str, response: httpx.Response, wall_ms: int, show: bool = True) -> AskResponse | None:
+    """HTTP 200, esquema `AskResponse` y `latency_ms` coherente con el tiempo real."""
+    if show:
+        print(f'HTTP {response.status_code}, client time {wall_ms} ms')
+        print(json.dumps(response.json(), indent=2, ensure_ascii=False))
     if not check(f'{kind}: HTTP 200', response.status_code == 200):
         return None
     try:
-        return AskResponse.model_validate(response.json())
+        answer = AskResponse.model_validate(response.json())
     except Exception as exc:
         check(f'{kind}: matches AskResponse', False, str(exc))
         return None
+    check(f'{kind}: matches AskResponse', True)
+    gap = wall_ms - answer.latency_ms
+    check(f'{kind}: latency_ms consistent with the real time', 0 <= gap <= MAX_LATENCY_GAP_MS,
+          f'latency_ms {answer.latency_ms}, client {wall_ms} ms, gap {gap} ms')
+    return answer
+
+
+def ask(client: httpx.Client, kind: str) -> AskResponse | None:
+    question = EXAMPLE_QUESTIONS[kind]
+    print(f'\n### {kind}: {question}')
+    return validate(kind, *post_question(client, question))
 
 
 def numbers_in(text: str) -> list[float]:
@@ -161,25 +184,64 @@ def check_advice(answer: AskResponse) -> None:
     check('advice: no sources and no sql', answer.sources == [] and answer.sql is None)
 
 
-def check_health_while_busy(client: httpx.Client) -> None:
-    """Lanza /ask en un hilo y mide /health mientras tanto: no debe bloquearse."""
-    worker = threading.Thread(target=lambda: httpx.post(
-        f'{BASE_URL}/ask', json={'question': EXAMPLE_QUESTIONS['advice']}, timeout=ASK_TIMEOUT))
-    worker.start()
-    time.sleep(0.5)
-    started = time.perf_counter()
-    status = client.get('/health', timeout=5).status_code
-    elapsed = time.perf_counter() - started
-    worker.join()
-    check('/health answers while /ask is running', status == 200 and elapsed < 1,
-          f'HTTP {status} in {elapsed * 1000:.0f} ms')
+def check_negative_cases(client: httpx.Client) -> None:
+    cases = [
+        ('empty question', dict(json={'question': '   '}), 422),
+        ('missing question field', dict(json={}), 422),
+        ('question too long', dict(json={'question': 'a' * (MAX_QUESTION_CHARS + 1)}), 422),
+        ('body that is not JSON', dict(content=b'not json', headers={'Content-Type': 'application/json'}), 422),
+    ]
+    for name, kwargs, expected in cases:
+        status = client.post('/ask', **kwargs).status_code
+        check(f'POST /ask, {name}: {expected}', status == expected, f'HTTP {status}')
+    status = client.get('/ask').status_code
+    check('GET /ask: 405', status == 405, f'HTTP {status}')
+    status = client.get('/health').status_code
+    check('GET /health: 200', status == 200, f'HTTP {status}')
+    docs = client.get('/docs')
+    check('GET /docs: 200 with Swagger UI', docs.status_code == 200 and 'swagger' in docs.text.lower(),
+          f'HTTP {docs.status_code}')
+
+
+def check_concurrency(client: httpx.Client) -> None:
+    """Texto y cifras a la vez: cada respuesta debe ser la de su pregunta.
+
+    Con Ollama las llamadas al modelo hacen cola, así que una espera a la otra.
+    """
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        futures = {kind: pool.submit(post_question, client, EXAMPLE_QUESTIONS[kind])
+                   for kind in ('text', 'numbers')}
+        time.sleep(1)
+        started = time.perf_counter()
+        status = client.get('/health', timeout=5).status_code
+        elapsed_ms = (time.perf_counter() - started) * 1000
+        check('/health answers while two /ask are running', status == 200 and elapsed_ms < 1000,
+              f'HTTP {status} in {elapsed_ms:.0f} ms')
+        results = {kind: future.result() for kind, future in futures.items()}
+
+    text = validate('concurrent text', *results['text'], show=False)
+    numbers = validate('concurrent numbers', *results['numbers'], show=False)
+    if text:
+        check('concurrent text: own answer (route text, Goldman Sachs 2023 sources, no SQL)',
+              text.route == 'text' and text.sql is None and bool(text.sources)
+              and all(s.company == 'Goldman Sachs' and s.year == 2023 for s in text.sources),
+              f'latency {text.latency_ms} ms')
+    if numbers:
+        sql = numbers.sql or ''
+        check('concurrent numbers: own answer (route numbers, SQL for Citigroup 2016, no sources)',
+              numbers.route == 'numbers' and not numbers.sources
+              and "'C'" in sql and '2016' in sql and '14.912' in numbers.answer,
+              f'latency {numbers.latency_ms} ms')
 
 
 # =============================================================================
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument('--log', type=Path, default=Path(tempfile.gettempdir()) / 'check_api_uvicorn.log')
-    log_path = parser.parse_args().log
+    parser.add_argument('--keep-running', action='store_true',
+                        help='leave the server running at the end (to try /docs by hand)')
+    args = parser.parse_args()
+    log_path = args.log
 
     print('## Questions')
     check_questions_are_new()
@@ -200,16 +262,19 @@ def main() -> int:
             for kind, checker in [('text', check_text), ('numbers', check_numbers),
                                   ('advice', check_advice)]:
                 if answer := ask(client, kind):
-                    check(f'{kind}: matches AskResponse', True, f'latency {answer.latency_ms} ms')
                     checker(answer)
 
-            print('\n## Other checks')
-            empty = client.post('/ask', json={'question': '   '})
-            check('empty question gives 422', empty.status_code == 422)
-            check_health_while_busy(client)
+            print('\n## Negative cases')
+            check_negative_cases(client)
+            print('\n## Concurrency: text and numbers at the same time')
+            check_concurrency(client)
     finally:
-        stop_server(server)
-    check(f'server stopped and port {PORT} free', server.poll() is not None and not port_in_use())
+        if not args.keep_running:
+            stop_server(server)
+    if args.keep_running:
+        print(f'\nServer left running: {BASE_URL}/docs (pid {server.pid}, log {log_path})')
+    else:
+        check(f'server stopped and port {PORT} free', server.poll() is not None and not port_in_use())
 
     failed = [name for name, ok, _ in results if not ok]
     print(f'\n{len(results) - len(failed)}/{len(results)} checks passed')

@@ -29,8 +29,8 @@ EXAMPLE_TEXT_RESPONSE: dict[str, Any] = {
     'answer': 'Goldman Sachs says its performance depends on attracting and keeping qualified '
               'employees ... (Goldman Sachs | FY2023 | Risk Factors)',
     'route': 'text',
-    'sources': [{'company': 'Goldman Sachs', 'year': 2023, 'section': 'Risk Factors',
-                 'source_file': 'data/processed/sections/GS_2023_risk_factors.txt'}],
+    'sources': [{'company': 'Goldman Sachs', 'year': 2023, 'section': 'Risk Factors > Competition',
+                 'source_file': 'data/raw/10k/GS_2024-02-23_gs-20231231.htm'}],
     'sql': None,
     'latency_ms': 9500,
 }
@@ -58,7 +58,7 @@ class Source(BaseModel):
     company: str
     year: int
     section: str = Field(description='Section of the 10-K, with the subsection if any.')
-    source_file: str | None = None
+    source_file: str | None = Field(default=None, description='10-K file the excerpt comes from.')
 
 
 class AskResponse(BaseModel):

@@ -65,11 +65,23 @@ poetry run python -m financial_analyst_agent.sql.tool # Text-to-SQL: 5 sample qu
 poetry run python -m financial_analyst_agent.sql.validator "SELECT * FROM financials"
 ```
 
+### HTTP API
+
+```bash
+poetry run uvicorn financial_analyst_agent.api:app --reload   # http://127.0.0.1:8000/docs
+curl -s -X POST http://127.0.0.1:8000/ask -H 'Content-Type: application/json' \
+  -d '{"question": "Give me the net income Citigroup reported for 2016."}'
+curl -s http://127.0.0.1:8000/health
+```
+
+`POST /ask` returns the answer, the route, the 10-K sources, the SQL and the latency. The API is local only (127.0.0.1, no authentication, no CORS), opens the database read-only and always runs with human SQL approval off. Details: [`docs/api.md`](docs/api.md).
+
 ## Evaluation and checks
 
 ```bash
 make test                                    # unit tests (pytest, no network or data needed)
 poetry run python scripts/check_sql_safety.py # 40 safety cases for the SQL tool
+poetry run python scripts/check_api.py       # starts the API and checks /ask and /health end to end
 poetry run rag_eval                          # retrieval hit@5 / MRR and answer grading
 poetry run ragas_eval                        # RAGAS faithfulness and answer relevancy
 poetry run python eval/run_figure_queries.py # rerun the SQL behind the figure answers
@@ -85,11 +97,14 @@ src/financial_analyst_agent/
   ingest/      SEC download, HTML to text, 10-K sections, DuckDB load
   rag/         chunking, Chroma index, hybrid search, rerank, chain, evals
   sql/         DuckDB connection, prompt, chain, validator, LangChain tool
-  llm.py       Ollama chat model (llama3.2:3b)
+  agent/       LangGraph agent: classifier, tools, answer, limits, approval
+  api.py       FastAPI app: POST /ask and GET /health
+  api_models.py  request and response models of the API
+  llm.py       chat model profiles (config/models.yaml)
   embeddings.py
 docs/          schema, results, work notes
 eval/          evaluation questions and their SQL answers
-scripts/       reusable checks (SQL safety)
+scripts/       reusable checks (SQL safety, API)
 tests/         pytest unit tests
 ```
 

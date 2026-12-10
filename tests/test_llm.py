@@ -24,9 +24,13 @@ def fresh_llm(monkeypatch):
 
 
 @pytest.fixture
-def hung_ollama(monkeypatch):
-    """Servidor local que acepta conexiones y se queda callado; devuelve las aceptadas."""
+def hung_ollama(monkeypatch, network):
+    """Servidor local que acepta conexiones y se queda callado; devuelve las aceptadas.
+
+    Es la única dirección a la que el bloqueo de red (`conftest.network`) deja conectar.
+    """
     server = socket.create_server(('127.0.0.1', 0))
+    network.allow(server.getsockname())
     accepted = []
 
     def accept():

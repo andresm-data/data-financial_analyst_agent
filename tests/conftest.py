@@ -8,7 +8,8 @@ DuckDB real. Tres fixtures automáticas lo garantizan:
   capturado, como hace `errors.guard` con todo error de un nodo).
 - `clean_env`: sin claves de OpenAI ni de Langfuse, sin `LLM_PROFILE` y sin leer
   el `.env` del disco (que podría volver a poner las claves).
-- `fresh_caches`: sin modelos, clasificador ni retriever cacheados entre pruebas.
+- `fresh_caches`: sin modelos, clasificador, cadenas de SQL, retriever ni reranker
+  cacheados entre pruebas.
 
 Los dobles de modelo (`FakeStructuredModel`, `CountingFakeListChatModel`) y la
 fixture `fake_models` reemplazan `get_llm` en los módulos que lo usan. La
@@ -27,7 +28,9 @@ from langchain_core.runnables import Runnable, RunnableLambda
 from financial_analyst_agent import llm, observability
 from financial_analyst_agent.agent import answer, classifier, tools
 from financial_analyst_agent.agent.schemas import RouteDecision
+from financial_analyst_agent.rag import rerank
 from financial_analyst_agent.sql import chain as sql_chain
+from financial_analyst_agent.sql import tool as sql_tool
 
 DOC = Document(page_content='Storms could disrupt our operations.', metadata={
     'company': 'Citigroup', 'fiscal_year': 2024, 'section': 'risk_factors',
@@ -110,7 +113,8 @@ def clean_env(monkeypatch):
 
 # Las funciones originales, guardadas al importar: algunas pruebas las sustituyen
 # con monkeypatch y la limpieza final corre antes de que se restauren.
-CACHED = (classifier.get_classifier, tools.text_retriever, observability.handler_factory)
+CACHED = (classifier.get_classifier, answer.answer_llm, sql_tool.sql_chain, sql_tool.repair_chain,
+          tools.text_retriever, rerank.get_reranker, observability.handler_factory)
 
 
 def clear_caches() -> None:

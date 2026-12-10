@@ -1,9 +1,11 @@
 """Pruebas del prompt text-to-SQL (sin el modelo)."""
 import csv
 
+import duckdb
 import pytest
 
 from financial_analyst_agent.ingest.download_10k import PROJECT_ROOT
+from financial_analyst_agent.ingest.load_financials import CREATE_TABLE_SQL
 from financial_analyst_agent.sql import db, prompt
 
 QUESTIONS_CSV = PROJECT_ROOT / 'eval' / 'questions.csv'
@@ -38,8 +40,28 @@ def test_examples_are_not_eval_questions():
     assert not {q.strip().lower() for q, _ in prompt.EXAMPLES} & eval_questions
 
 
-@pytest.mark.skipif(not db.DB_PATH.exists(), reason='requiere data/processed/finance.duckdb')
+# Filas inventadas que cubren los ejemplos del prompt (empresa, métrica, año).
+SYNTHETIC_ROWS = [
+    ('MS', 'Liabilities', 2021), ('GS', 'NetIncomeLoss', 2018), ('C', 'NetIncomeLoss', 2018),
+    ('C', 'Deposits', 2016), ('C', 'Deposits', 2019),
+    ('TFC', 'Liabilities', 2019), ('GS', 'Liabilities', 2019),
+]
+
+
+@pytest.fixture
+def synthetic_db(tmp_path):
+    """Base temporal con la tabla real (`CREATE_TABLE_SQL`) y filas inventadas; no usa data/."""
+    path = tmp_path / 'finance.duckdb'
+    with duckdb.connect(str(path)) as con:
+        con.execute(CREATE_TABLE_SQL)
+        con.executemany(
+            "INSERT INTO financials VALUES (?, ?, ?, ?, 'USD', DATE '2020-12-31', DATE '2021-02-26')",
+            [(c, m, y, 1e9 * (i + 1)) for i, (c, m, y) in enumerate(SYNTHETIC_ROWS)],
+        )
+    return path
+
+
 @pytest.mark.parametrize('sql', [sql for _, sql in prompt.EXAMPLES])
-def test_example_sql_returns_rows(sql):
-    with db.connect() as con:
+def test_example_sql_returns_rows(sql, synthetic_db):
+    with db.connect(synthetic_db) as con:
         assert con.execute(sql).fetchall()

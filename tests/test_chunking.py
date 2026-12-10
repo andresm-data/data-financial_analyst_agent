@@ -2,6 +2,7 @@
 import json
 
 import pytest
+import yaml
 
 from financial_analyst_agent.rag import chunking as ch
 
@@ -204,3 +205,33 @@ def test_chunk_counts_by_bank_and_section(tmp_path):
 def test_min_chunk_chars_must_be_below_chunk_size():
     with pytest.raises(ValueError):
         ch.ChunkingConfig(100, 0, min_chunk_chars=100)
+
+
+# =============================================================================
+# Casos añadidos: texto vacío, solapamiento desde el YAML y el YAML versionado
+@pytest.mark.parametrize('text', ['', '   ', '\n\n \n'], ids=['empty', 'spaces', 'blank-lines'])
+def test_empty_text_gives_zero_chunks(text):
+    assert ch.chunk_text(text, ch.ChunkingConfig(300, 50)) == []
+
+
+def test_empty_section_gives_zero_chunks(tmp_path):
+    metadata_file = write_section(tmp_path)
+    (tmp_path / 'data/processed/sections/GS_2024_mdna.txt').write_text('', encoding='utf-8')
+    assert ch.chunk_section(metadata_file, ch.ChunkingConfig(300, 50), root=tmp_path) == []
+
+
+def test_changing_overlap_in_yaml_changes_repeated_text(tmp_path):
+    def repeated_lines(overlap):
+        chunks = ch.chunk_text(TEXT, ch.load_chunking_config(write_config(tmp_path, 300, overlap)))
+        assert all(len(c) <= 300 for c in chunks)
+        return sum(1 for a, b in zip(chunks, chunks[1:]) if b.splitlines()[0] in a.splitlines())
+
+    assert repeated_lines(0) == 0
+    assert repeated_lines(100) > 0
+
+
+def test_versioned_rag_yaml_has_positive_integers():
+    raw = yaml.safe_load(ch.RAG_CONFIG_FILE.read_text(encoding='utf-8'))['chunking']
+    for key in ('chunk_size', 'chunk_overlap', 'min_chunk_chars'):
+        assert isinstance(raw[key], int) and raw[key] > 0, key
+    assert raw['chunk_overlap'] < raw['chunk_size']

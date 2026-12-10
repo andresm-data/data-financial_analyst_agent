@@ -1,9 +1,13 @@
 """Pruebas de la API con TestClient: el agente, Chroma y el modelo se sustituyen."""
 import pytest
 from fastapi.testclient import TestClient
+from langchain_core.runnables import RunnableLambda
 
 from financial_analyst_agent import api
+from financial_analyst_agent.agent import tools
 from financial_analyst_agent.agent.run import NEEDS_APPROVAL
+from financial_analyst_agent.api_models import AskResponse
+from tests.conftest import DOC, route
 
 TEXT_STATE = {
     'question': 'q', 'route': 'text', 'answer': 'Storms could disrupt operations.', 'sql': None,
@@ -57,7 +61,7 @@ def test_expected_agent_failures_are_normal_answers(client, calls):
     assert response.json()['route'] is None and response.json()['sources'] == []
 
 
-@pytest.mark.parametrize('payload', [{'question': '   '}, {'question': 'a' * 1001},
+@pytest.mark.parametrize('payload', [{'question': ''}, {'question': '   '}, {'question': 'a' * 1001},
                                      {'question': 5}, {}, {'question': 'Hi', 'extra': 1}])
 def test_invalid_requests_get_422_and_do_not_run_the_agent(client, calls, payload):
     assert client.post('/ask', json=payload).status_code == 422
@@ -73,6 +77,7 @@ def test_unexpected_errors_give_a_generic_500(client, calls, result, caplog):
     response = client.post('/ask', json={'question': 'What were Citigroup deposits in 2019?'})
     assert response.status_code == 500
     assert response.json() == {'detail': api.INTERNAL_ERROR}
+    assert 'Traceback' not in response.text and '/home/' not in response.text
     assert 'Unexpected error while answering /ask' in caplog.text  # el detalle queda en el log
 
 
@@ -113,3 +118,50 @@ def test_openapi_page_lists_both_endpoints_with_examples(client):
     schema = client.get('/openapi.json').json()
     assert {'/ask', '/health'} <= set(schema['paths'])
     assert schema['components']['schemas']['AskRequest']['examples']
+
+
+# =============================================================================
+# Casos añadidos: métodos no permitidos y la API sobre el agente real con modelos falsos
+@pytest.mark.parametrize('method, path', [('get', '/ask'), ('post', '/health')])
+def test_wrong_method_gets_405(client, calls, method, path):
+    assert getattr(client, method)(path).status_code == 405
+    assert calls['kwargs'] == []
+
+
+@pytest.fixture
+def real_agent(fake_models, monkeypatch):
+    """La API con el `lifespan`, `run_agent` y el grafo reales; modelos y retriever falsos.
+
+    No se carga Chroma, el reranker ni un modelo de Ollama: el bloqueo de red de
+    `conftest.network` haría fallar la prueba si algo lo intentara.
+    """
+    models = fake_models([route('text', 'Asks about risks.')],
+                         answer_replies=['Storms could disrupt operations.'])
+    retriever = RunnableLambda(lambda q: [DOC])
+    monkeypatch.setattr(api, 'get_llm', lambda: models.answer)
+    monkeypatch.setattr(api, 'text_retriever', lambda: retriever)
+    monkeypatch.setattr(tools, 'text_retriever', lambda: retriever)
+    monkeypatch.setattr(api, 'flush', lambda: None)
+    with TestClient(api.app) as test_client:
+        yield test_client, models
+
+
+def test_health_on_the_real_app_does_not_call_any_model(real_agent):
+    client, models = real_agent
+    response = client.get('/health')
+    assert response.status_code == 200
+    assert response.json()['status'] == 'ok' and response.json()['graph_loaded'] is True
+    assert models.classifier.calls == [] and models.answer.calls == 0
+
+
+def test_ask_through_the_real_agent_returns_a_valid_AskResponse(real_agent):
+    client, models = real_agent
+    response = client.post('/ask', json={'question': 'Which risks does Citigroup describe?'})
+
+    assert response.status_code == 200
+    body = AskResponse.model_validate(response.json())
+    assert body.answer.startswith('Storms could disrupt operations.')
+    assert body.route == 'text' and body.sql is None
+    assert [s.company for s in body.sources] == ['Citigroup']
+    assert isinstance(body.latency_ms, int) and body.latency_ms >= 0
+    assert len(models.classifier.calls) == 1 and models.answer.calls == 1

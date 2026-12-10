@@ -6,7 +6,8 @@ DuckDB real. Tres fixtures automáticas lo garantizan:
 - `network`: cualquier conexión de red falla con `NetworkBlockedError`, y si
   una prueba lo intentó, la prueba falla al terminar (aunque el código la haya
   capturado, como hace `errors.guard` con todo error de un nodo).
-- `clean_env`: sin claves de OpenAI ni de Langfuse, sin `LLM_PROFILE` y sin leer
+- `clean_env`: sin claves de OpenAI ni de Langfuse, sin `LLM_PROFILE` ni las
+  direcciones de Ollama (`OLLAMA_BASE_URL`, `OLLAMA_HOST`) y sin leer
   el `.env` del disco (que podría volver a poner las claves).
 - `fresh_caches`: sin modelos, clasificador, cadenas de SQL, retriever ni reranker
   cacheados entre pruebas.
@@ -39,6 +40,8 @@ SQL_OK = {'sql': 'SELECT 1', 'columns': ['x'], 'rows': [{'x': 1.5}], 'error': No
 ALWAYS = 10**6
 
 SECRET_VARS = ('OPENAI_API_KEY', *observability.KEY_VARS, *observability.BASE_URL_VARS)
+# Direcciones de Ollama heredadas de la terminal: cambiarían lo que prueban algunos tests.
+OLLAMA_VARS = ('OLLAMA_BASE_URL', 'OLLAMA_HOST')
 
 
 # =============================================================================
@@ -103,8 +106,8 @@ def network(monkeypatch):
 # Entorno y cachés
 @pytest.fixture(autouse=True)
 def clean_env(monkeypatch):
-    """Sin claves ni perfil heredados, sin `.env` y sin trazas de Langfuse."""
-    for name in (*SECRET_VARS, llm.PROFILE_ENV):
+    """Sin claves, perfil ni dirección de Ollama heredados, sin `.env` y sin trazas de Langfuse."""
+    for name in (*SECRET_VARS, *OLLAMA_VARS, llm.PROFILE_ENV):
         monkeypatch.delenv(name, raising=False)
     monkeypatch.setattr(llm, 'load_dotenv', lambda *args, **kwargs: None)
     monkeypatch.setattr(observability, 'load_dotenv', lambda *args, **kwargs: None)

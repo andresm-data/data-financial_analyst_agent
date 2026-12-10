@@ -9,7 +9,7 @@ from pydantic import ValidationError
 from financial_analyst_agent import llm
 from financial_analyst_agent.agent.schemas import RouteDecision
 from tests.conftest import (
-    SECRET_VARS, CountingFakeListChatModel, FakeStructuredModel, NetworkBlockedError, route,
+    OLLAMA_VARS, SECRET_VARS, CountingFakeListChatModel, FakeStructuredModel, NetworkBlockedError, route,
 )
 
 
@@ -47,8 +47,8 @@ def test_a_local_server_registered_by_the_test_is_allowed(network):
     assert network.blocked == []
 
 
-def test_secrets_and_profile_are_removed_from_the_environment():
-    for name in (*SECRET_VARS, llm.PROFILE_ENV):
+def test_secrets_profile_and_ollama_address_are_removed_from_the_environment():
+    for name in (*SECRET_VARS, *OLLAMA_VARS, llm.PROFILE_ENV):
         assert name not in os.environ
     assert os.environ['LANGFUSE_TRACING_ENABLED'] == 'false'
 

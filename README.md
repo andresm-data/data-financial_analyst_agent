@@ -79,7 +79,7 @@ curl -s http://127.0.0.1:8000/health
 ## Evaluation and checks
 
 ```bash
-make test                                    # unit tests (pytest, no network or data needed)
+make test                                    # unit tests (pytest, no network or data needed; see docs/testing.md)
 poetry run python scripts/check_sql_safety.py # 40 safety cases for the SQL tool
 poetry run python scripts/check_api.py       # starts the API and checks /ask and /health end to end
 poetry run rag_eval                          # retrieval hit@5 / MRR and answer grading

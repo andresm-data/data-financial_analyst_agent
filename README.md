@@ -76,6 +76,20 @@ curl -s http://127.0.0.1:8000/health
 
 `POST /ask` returns the answer, the route, the 10-K sources, the SQL and the latency. The API is local only (127.0.0.1, no authentication, no CORS), opens the database read-only and always runs with human SQL approval off. Details: [`docs/api.md`](docs/api.md).
 
+### Docker Compose
+
+Requirements: Docker with Compose v2 and about 6 GB of disk (API image 1.9 GB, Ollama image, `llama3.2:3b`, embeddings). No API key or `.env` is needed.
+
+```bash
+mkdir -p data/chroma data/processed                 # before the first `up`, so they belong to you, not root
+docker compose up --build -d                        # api on 127.0.0.1:8000, ollama on 127.0.0.1:11434
+docker compose exec ollama ollama pull llama3.2:3b  # once; kept in a named volume
+curl -s http://127.0.0.1:8000/health
+docker compose down                                 # stops both; keeps data/ and the model volumes
+```
+
+`data/` is not in git: a clean clone starts in degraded mode and `/health` lists what is missing in `missing`. Build the data on the host with the commands in [Setup](#setup), then `docker compose restart api`. Without Docker, run the API with `poetry run uvicorn financial_analyst_agent.api:app` and a local Ollama. Mounts, first-start times and clean-clone notes: [`docs/docker.md`](docs/docker.md).
+
 ## Evaluation and checks
 
 ```bash
@@ -102,7 +116,8 @@ src/financial_analyst_agent/
   api_models.py  request and response models of the API
   llm.py       chat model profiles (config/models.yaml)
   embeddings.py
-docs/          schema, results, work notes
+docs/          schema, results, work notes, Docker
+Dockerfile, docker-compose.yml   API image and the api + ollama stack
 eval/          evaluation questions and their SQL answers
 scripts/       reusable checks (SQL safety, API)
 tests/         pytest unit tests

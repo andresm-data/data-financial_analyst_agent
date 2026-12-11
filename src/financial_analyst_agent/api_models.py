@@ -91,6 +91,11 @@ class HealthResponse(BaseModel):
     status: str = Field(description="'ok', or 'unavailable' if the agent graph is not loaded.")
     graph_loaded: bool
     text_index_loaded: bool = Field(description='Chroma, embeddings and reranker preloaded.')
+    database_found: bool = Field(
+        default=False, description='The figures database (data/processed/finance.duckdb) exists.')
+    missing: list[str] = Field(
+        default_factory=list,
+        description='What is missing or failed to load, in plain words; empty when all is ready.')
     profile: str | None = Field(default=None, description='Model profile from config/models.yaml.')
     provider: str | None = None
     model: str | None = None

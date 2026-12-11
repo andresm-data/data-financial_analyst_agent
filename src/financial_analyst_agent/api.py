@@ -34,6 +34,7 @@ from financial_analyst_agent.agent.tools import text_retriever
 from financial_analyst_agent.api_models import AskRequest, AskResponse, HealthResponse
 from financial_analyst_agent.llm import get_llm, profile_settings
 from financial_analyst_agent.observability import flush
+from financial_analyst_agent.sql.db import DB_PATH
 
 logger = logging.getLogger(__name__)
 
@@ -43,6 +44,11 @@ PORT = 8000
 
 INTERNAL_ERROR = 'The server could not answer this question because of an internal error.'
 NOT_READY = 'The agent is not loaded yet. Check GET /health and the server log.'
+
+MISSING_GRAPH = 'agent graph: not loaded (see the server log)'
+MISSING_TEXT_INDEX = ('10-K search index: data/chroma is empty or could not be loaded '
+                      '(run `poetry run chunks` and `poetry run index_chunks`, then restart)')
+MISSING_DATABASE = 'figures database: data/processed/finance.duckdb not found (run `make data`)'
 
 DESCRIPTION = """
 Answers questions about the 10-K annual reports of six US banks and their yearly figures.
@@ -117,6 +123,13 @@ def graph_loaded(request: Request) -> bool:
     return getattr(request.app.state, 'graph', None) is not None
 
 
+def missing_parts(graph: bool, text_index: bool, database: bool) -> list[str]:
+    """Lo que falta para responder todo, en palabras claras (sin rutas absolutas)."""
+    checks = [(graph, MISSING_GRAPH), (text_index, MISSING_TEXT_INDEX),
+              (database, MISSING_DATABASE)]
+    return [message for ok, message in checks if not ok]
+
+
 # =============================================================================
 @app.post('/ask', response_model=AskResponse, responses={
     500: {'description': 'Unexpected error (details only in the server log)'},
@@ -150,9 +163,12 @@ def health(request: Request, response: Response) -> HealthResponse:
     if not loaded:
         response.status_code = 503
     profile = getattr(request.app.state, 'profile', None) or {}
+    text_index = getattr(request.app.state, 'text_index_loaded', False)
+    database = DB_PATH.exists()  # se mira en cada llamada: la base puede crearse después
     return HealthResponse(
         status='ok' if loaded else 'unavailable', graph_loaded=loaded,
-        text_index_loaded=getattr(request.app.state, 'text_index_loaded', False),
+        text_index_loaded=text_index, database_found=database,
+        missing=missing_parts(loaded, text_index, database),
         profile=profile.get('name'), provider=profile.get('provider'), model=profile.get('model'),
         require_sql_approval=False,
         startup_seconds=getattr(request.app.state, 'startup_seconds', None),

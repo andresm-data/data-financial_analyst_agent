@@ -17,6 +17,8 @@ data/
 eval/
 scripts/
 docs/
+# El prompt de SQL lee el esquema en ejecución (sql/prompt.py: SCHEMA_FILE)
+!docs/schema.md
 tests/
 
 # Cachés

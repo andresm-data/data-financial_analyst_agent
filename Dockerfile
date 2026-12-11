@@ -49,7 +49,10 @@ COPY --from=deps /usr/local/bin /usr/local/bin
 
 WORKDIR /app
 # El código va al final para no invalidar la capa de dependencias.
+# Solo src/ y docs/schema.md: el resto del repo no hace falta en ejecución.
 COPY --chown=root:root src/ /app/src/
+# Esquema de la tabla `financials` que el prompt de SQL lee al ejecutarse.
+COPY --chown=root:root docs/schema.md /app/docs/schema.md
 
 USER app
 EXPOSE 8000

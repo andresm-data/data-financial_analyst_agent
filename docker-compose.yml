@@ -1,0 +1,52 @@
+# API del agente + Ollama. Uso y detalles: docs/docker.md
+#
+#   docker compose up --build -d
+#   docker compose exec ollama ollama pull llama3.2:3b   # una vez: queda en el volumen
+#   curl http://127.0.0.1:8000/health
+#
+# Puertos solo en 127.0.0.1. Sin claves ni .env: las variables van en `environment`.
+# data/ no está en git: en un clon limpio las carpetas montadas están vacías y
+# /health lo indica en `missing` (ver docs/docker.md para generar los datos).
+
+# Nombre fijo: los volúmenes (modelos, caché de Hugging Face) son los mismos
+# aunque el repo se clone en otra carpeta.
+name: financial-analyst-agent
+
+services:
+  ollama:
+    image: ollama/ollama:0.17.7   # misma versión que el Ollama local (ventana de 4096 tokens por defecto)
+    volumes:
+      - ollama_models:/root/.ollama
+    ports:
+      - "127.0.0.1:11434:11434"
+    healthcheck:
+      test: ["CMD", "ollama", "list"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+  api:
+    build: .
+    image: financial-analyst-agent-api:0.21.2
+    depends_on:
+      ollama:
+        condition: service_healthy
+    environment:
+      OLLAMA_BASE_URL: http://ollama:11434
+      LLM_PROFILE: local
+    volumes:
+      - ./data/chroma:/app/data/chroma              # índice de los 10-K (Chroma)
+      - ./data/processed:/app/data/processed:ro     # finance.duckdb, solo lectura
+      - hf_cache:/home/app/.cache/huggingface       # bge-small y reranker, se bajan una vez
+    ports:
+      - "127.0.0.1:8000:8000"
+    healthcheck:
+      # El primer arranque con índice descarga bge-small y bge-reranker-base
+      # (~1,2 GB) antes de escuchar. Los fallos dentro de start_period no cuentan
+      # y el estado pasa a healthy con el primer /health correcto.
+      start_period: 20m
+
+volumes:
+  ollama_models:
+  hf_cache:

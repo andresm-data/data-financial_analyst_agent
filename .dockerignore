@@ -1,0 +1,36 @@
+# Solo entran pyproject.toml, poetry.lock y src/ (ver Dockerfile).
+.git
+.gitignore
+.claude
+.venv
+venv
+env
+
+# Secretos: el .env real vive en src/financial_analyst_agent/.env
+.env*
+**/.env*
+
+# Datos y resultados (se montan o se generan fuera de la imagen)
+data/
+*.duckdb
+*.duckdb.wal
+eval/
+scripts/
+docs/
+tests/
+
+# Cachés
+**/__pycache__
+**/*.pyc
+.pytest_cache
+.coverage
+htmlcov
+.mypy_cache
+.ruff_cache
+
+# Docker y otros
+Dockerfile
+.dockerignore
+docker-compose*.yml
+compose*.yml
+Makefile

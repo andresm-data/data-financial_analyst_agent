@@ -98,9 +98,16 @@ Status codes:
 Returns at once, without calling the model:
 
 ```json
-{"status": "ok", "graph_loaded": true, "text_index_loaded": true, "profile": "local",
- "provider": "ollama", "model": "llama3.2:3b", "require_sql_approval": false, "startup_seconds": 8.02}
+{"status": "ok", "graph_loaded": true, "text_index_loaded": true, "database_found": true,
+ "missing": [], "profile": "local", "provider": "ollama", "model": "llama3.2:3b",
+ "require_sql_approval": false, "startup_seconds": 8.02}
 ```
+
+`missing` lists, in plain words, what is missing or failed to load: the agent graph, the 10-K
+search index (`data/chroma`) or the figures database (`data/processed/finance.duckdb`), each with
+the command that builds it. It is empty when everything is ready. `database_found` is checked on
+every call; `text_index_loaded` only at startup, so restart the API after building the index.
+`/health` does not contact Ollama, so it does not tell whether the model has been pulled.
 
 It answers **503** with `"status": "unavailable"` if the graph is not loaded. `text_index_loaded`
 is `false` if Chroma could not be preloaded (for example, an empty index): the API still starts,

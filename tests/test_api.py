@@ -114,6 +114,42 @@ def test_a_failed_index_preload_does_not_stop_the_api(calls, monkeypatch):
     assert body['graph_loaded'] is True and body['text_index_loaded'] is False
 
 
+def test_health_lists_what_is_missing_without_failing(calls, monkeypatch, tmp_path):
+    """Clon limpio: sin índice ni DuckDB la API arranca y /health dice qué falta."""
+    def empty():
+        raise RuntimeError('empty index')
+
+    monkeypatch.setattr(api, 'text_retriever', empty)
+    monkeypatch.setattr(api, 'DB_PATH', tmp_path / 'finance.duckdb')
+    with TestClient(api.app) as client:
+        response = client.get('/health')
+        assert response.status_code == 200 and response.json()['status'] == 'ok'
+        body = response.json()
+        assert body['database_found'] is False and body['text_index_loaded'] is False
+        assert body['missing'] == [api.MISSING_TEXT_INDEX, api.MISSING_DATABASE]
+        assert str(tmp_path) not in response.text  # sin rutas absolutas
+
+        (tmp_path / 'finance.duckdb').touch()  # la base se comprueba en cada llamada
+        body = client.get('/health').json()
+        assert body['database_found'] is True and body['missing'] == [api.MISSING_TEXT_INDEX]
+
+
+def test_health_missing_is_empty_when_everything_is_ready(client, monkeypatch, tmp_path):
+    (tmp_path / 'finance.duckdb').touch()
+    monkeypatch.setattr(api, 'DB_PATH', tmp_path / 'finance.duckdb')
+    body = client.get('/health').json()
+    assert body['database_found'] is True and body['missing'] == []
+
+
+def test_health_without_the_graph_lists_it_as_missing(calls, monkeypatch):
+    def broken():
+        raise RuntimeError('cannot build')
+
+    monkeypatch.setattr(api, 'build_graph', broken)
+    with TestClient(api.app) as client:
+        assert api.MISSING_GRAPH in client.get('/health').json()['missing']
+
+
 def test_openapi_page_lists_both_endpoints_with_examples(client):
     schema = client.get('/openapi.json').json()
     assert {'/ask', '/health'} <= set(schema['paths'])

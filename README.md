@@ -1,5 +1,7 @@
 # Financial Analyst Agent
 
+[![CI](https://github.com/andresm-data/data-financial_analyst_agent/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/andresm-data/data-financial_analyst_agent/actions/workflows/ci.yml)
+
 A local AI assistant that answers questions about the annual reports (10-K) of six large US banks and about their yearly figures. Everything runs on your machine: the language model is served by Ollama, the embeddings run on CPU, and no data leaves the computer.
 
 It has two parts that answer different kinds of questions:

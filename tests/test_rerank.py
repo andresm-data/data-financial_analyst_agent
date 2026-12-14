@@ -1,4 +1,5 @@
 """Pruebas del reranker (puntuaciones falsas, sin descargar el modelo)."""
+
 from langchain_core.documents import Document
 from langchain_core.embeddings import DeterministicFakeEmbedding
 
@@ -8,7 +9,9 @@ from financial_analyst_agent.rag import vectorstore as vs
 
 
 def doc(chunk_id, text):
-    return Document(page_content=text, metadata={'chunk_id': chunk_id, 'ticker': 'JPM', 'fiscal_year': 2024})
+    return Document(
+        page_content=text, metadata={'chunk_id': chunk_id, 'ticker': 'JPM', 'fiscal_year': 2024}
+    )
 
 
 def keyword_scorer(word):
@@ -32,7 +35,9 @@ def test_rerank_empty():
 
 def test_retriever_with_scorer_uses_hybrid_candidates(tmp_path):
     store = vs.get_vectorstore(tmp_path, DeterministicFakeEmbedding(size=8))
-    docs = [doc(f'n{i}', f'noise text number {i}') for i in range(6)] + [doc('nii', 'Net interest income rose')]
+    docs = [doc(f'n{i}', f'noise text number {i}') for i in range(6)] + [
+        doc('nii', 'Net interest income rose')
+    ]
     store.add_documents(docs, ids=[d.metadata['chunk_id'] for d in docs])
 
     retriever = ch.get_retriever(store, k=2, scorer=keyword_scorer('interest'), candidates=7)

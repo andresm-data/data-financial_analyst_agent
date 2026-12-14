@@ -8,6 +8,7 @@ devuelve "I do not know": es mejor no responder que dar una cifra inventada.
 Un chunk puede abarcar varios apartados ("Liabilities", luego "Deposits"), así
 que la fuente citada lleva el título que está justo antes de la frase citada.
 """
+
 import json
 import re
 
@@ -42,7 +43,7 @@ def parse_reply(reply: str) -> dict:
 
     try:
         source = int(data.get('source') or 0)
-    except (TypeError, ValueError):
+    except TypeError, ValueError:
         source = 0
 
     return {
@@ -95,7 +96,8 @@ def with_quote_heading(doc: Document, quote: str) -> Document:
         return doc
 
     inner = [
-        lines[i].strip() for i in range(end)
+        lines[i].strip()
+        for i in range(end)
         if is_heading(lines[i], lines[i + 1] if i + 1 < len(lines) else None)
     ]
     if not inner:
@@ -114,7 +116,7 @@ def with_quote_heading(doc: Document, quote: str) -> Document:
 # =============================================================================
 def find_source(quote: str, docs: list[Document], source: int) -> Document | None:
     """Chunk que contiene la cita: el que dice el modelo o, si se equivocó, otro."""
-    ordered = docs[source - 1:source] if 1 <= source <= len(docs) else []
+    ordered = docs[source - 1 : source] if 1 <= source <= len(docs) else []
     for doc in ordered + docs:
         if quote_in(quote, doc.page_content):
             return doc

@@ -4,6 +4,7 @@
 SQL) con `fake_models`; el retriever es un doble con un chunk fijo y el SQL se
 ejecuta en una base DuckDB temporal. Nada llama a Ollama, Chroma ni la base real.
 """
+
 from functools import partial
 
 import duckdb
@@ -45,9 +46,13 @@ def agent(fake_models, monkeypatch, tmp_path):
     def install(classifier_replies, answer_replies=(TEXT_ANSWER,), docs=(DOC,), sql_replies=(SQL,)):
         models = fake_models(classifier_replies, answer_replies, sql_replies)
         monkeypatch.setattr(tools, 'text_retriever', lambda: RunnableLambda(lambda q: list(docs)))
-        monkeypatch.setattr(tools, 'answer_with_sql',
-                            partial(tool.answer_with_sql, connect=partial(db.connect, path)))
+        monkeypatch.setattr(
+            tools,
+            'answer_with_sql',
+            partial(tool.answer_with_sql, connect=partial(db.connect, path)),
+        )
         return models
+
     return install
 
 
@@ -85,11 +90,15 @@ def test_classify_returns_each_valid_route_and_its_reason(fake_models, name):
     assert models.classifier.calls[0][-1].content == 'Question: q?'
 
 
-@pytest.mark.parametrize('reply, calls', [
-    ({'route': 'weather', 'reason': 'not a route'}, 1),   # ruta inválida: no se reintenta
-    (None, 1),                                            # salida sin parsear: no se reintenta
-    (ConnectionError('Ollama is down'), 2),               # transitorio: un reintento y para
-], ids=['invalid-route', 'unparseable', 'model-down'])
+@pytest.mark.parametrize(
+    'reply, calls',
+    [
+        ({'route': 'weather', 'reason': 'not a route'}, 1),  # ruta inválida: no se reintenta
+        (None, 1),  # salida sin parsear: no se reintenta
+        (ConnectionError('Ollama is down'), 2),  # transitorio: un reintento y para
+    ],
+    ids=['invalid-route', 'unparseable', 'model-down'],
+)
 def test_classifier_failure_writes_the_error_and_goes_to_answer(agent, reply, calls):
     models = agent([reply])
     order, state = stream()
@@ -143,8 +152,11 @@ def test_answer_without_context_does_not_call_the_model(agent):
 
 
 def test_answer_with_a_sql_error_and_no_text_does_not_call_the_model(agent):
-    models = agent([route('numbers')], answer_replies=['Deposits were 999 billion.'],
-                   sql_replies=['DROP TABLE financials'])
+    models = agent(
+        [route('numbers')],
+        answer_replies=['Deposits were 999 billion.'],
+        sql_replies=['DROP TABLE financials'],
+    )
     order, state = stream()
     assert order == EXPECTED_ORDER['numbers']
     assert [item['node'] for item in state['error']] == ['query_sql']
@@ -158,8 +170,11 @@ def test_partial_answer_drops_figures_that_are_not_in_the_context(agent):
 
     El filtro solo actúa en respuestas parciales (con algún error), como en `answer.py`.
     """
-    models = agent([route('both')], answer_replies=['Net income was USD 12.7 billion.'],
-                   sql_replies=['DROP TABLE financials'])
+    models = agent(
+        [route('both')],
+        answer_replies=['Net income was USD 12.7 billion.'],
+        sql_replies=['DROP TABLE financials'],
+    )
     order, state = stream()
     assert order == EXPECTED_ORDER['both']
     assert models.answer.calls == 1
@@ -177,7 +192,9 @@ def test_low_recursion_limit_returns_the_clear_message(agent):
 
 
 def test_run_agent_answers_with_the_real_graph_and_fake_models(agent):
-    models = agent([route('both')], answer_replies=['JPM reported 1.5 and storms could disrupt operations.'])
+    models = agent(
+        [route('both')], answer_replies=['JPM reported 1.5 and storms could disrupt operations.']
+    )
     state = run.run_agent('q', require_sql_approval=False)
     assert state['route'] == 'both' and state['rows'] == [{'company': 'JPM', 'value': 1.5}]
     assert models.answer.calls == 1

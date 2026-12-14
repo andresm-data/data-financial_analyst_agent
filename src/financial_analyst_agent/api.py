@@ -20,6 +20,7 @@ Decisiones (ver docs/api.md):
   Cualquier otra excepción da un 500 con un mensaje genérico; el detalle va al log.
 - Proyecto local: sin autenticación ni CORS.
 """
+
 import logging
 import time
 from collections.abc import AsyncIterator
@@ -46,8 +47,10 @@ INTERNAL_ERROR = 'The server could not answer this question because of an intern
 NOT_READY = 'The agent is not loaded yet. Check GET /health and the server log.'
 
 MISSING_GRAPH = 'agent graph: not loaded (see the server log)'
-MISSING_TEXT_INDEX = ('10-K search index: data/chroma is empty or could not be loaded '
-                      '(run `poetry run chunks` and `poetry run index_chunks`, then restart)')
+MISSING_TEXT_INDEX = (
+    '10-K search index: data/chroma is empty or could not be loaded '
+    '(run `poetry run chunks` and `poetry run index_chunks`, then restart)'
+)
 MISSING_DATABASE = 'figures database: data/processed/finance.duckdb not found (run `make data`)'
 
 DESCRIPTION = """
@@ -99,15 +102,21 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         logger.exception('Could not load the agent graph; /ask will answer 503')
     app.state.text_index_loaded = load_text_index()
     app.state.startup_seconds = round(time.perf_counter() - started, 2)
-    logger.info('Startup finished in %.2f s: graph_loaded=%s text_index_loaded=%s',
-                app.state.startup_seconds, app.state.graph is not None, app.state.text_index_loaded)
+    logger.info(
+        'Startup finished in %.2f s: graph_loaded=%s text_index_loaded=%s',
+        app.state.startup_seconds,
+        app.state.graph is not None,
+        app.state.text_index_loaded,
+    )
     yield
     flush()  # envía las trazas pendientes de Langfuse (no hace nada sin tracing)
     logger.info('Shutdown finished')
 
 
 app = FastAPI(
-    title='Financial Analyst Agent API', description=DESCRIPTION, version=API_VERSION,
+    title='Financial Analyst Agent API',
+    description=DESCRIPTION,
+    version=API_VERSION,
     lifespan=lifespan,
 )
 
@@ -125,16 +134,23 @@ def graph_loaded(request: Request) -> bool:
 
 def missing_parts(graph: bool, text_index: bool, database: bool) -> list[str]:
     """Lo que falta para responder todo, en palabras claras (sin rutas absolutas)."""
-    checks = [(graph, MISSING_GRAPH), (text_index, MISSING_TEXT_INDEX),
-              (database, MISSING_DATABASE)]
+    checks = [
+        (graph, MISSING_GRAPH),
+        (text_index, MISSING_TEXT_INDEX),
+        (database, MISSING_DATABASE),
+    ]
     return [message for ok, message in checks if not ok]
 
 
 # =============================================================================
-@app.post('/ask', response_model=AskResponse, responses={
-    500: {'description': 'Unexpected error (details only in the server log)'},
-    503: {'description': 'The agent graph is not loaded'},
-})
+@app.post(
+    '/ask',
+    response_model=AskResponse,
+    responses={
+        500: {'description': 'Unexpected error (details only in the server log)'},
+        503: {'description': 'The agent graph is not loaded'},
+    },
+)
 def ask(body: AskRequest, request: Request) -> AskResponse:
     """Responde una pregunta con el agente (sin aprobación humana del SQL)."""
     if not graph_loaded(request):
@@ -149,14 +165,23 @@ def ask(body: AskRequest, request: Request) -> AskResponse:
     except Exception:
         logger.exception('Unexpected error while answering /ask')
         raise HTTPException(status_code=500, detail=INTERNAL_ERROR) from None
-    logger.info('/ask route=%s sources=%d sql=%s latency_ms=%d', response.route,
-                len(response.sources), response.sql is not None, response.latency_ms)
+    logger.info(
+        '/ask route=%s sources=%d sql=%s latency_ms=%d',
+        response.route,
+        len(response.sources),
+        response.sql is not None,
+        response.latency_ms,
+    )
     return response
 
 
-@app.get('/health', response_model=HealthResponse, responses={
-    503: {'model': HealthResponse, 'description': 'The agent graph is not loaded'},
-})
+@app.get(
+    '/health',
+    response_model=HealthResponse,
+    responses={
+        503: {'model': HealthResponse, 'description': 'The agent graph is not loaded'},
+    },
+)
 def health(request: Request, response: Response) -> HealthResponse:
     """Estado del servidor, sin llamar al modelo. 503 si el grafo no está cargado."""
     loaded = graph_loaded(request)
@@ -166,10 +191,14 @@ def health(request: Request, response: Response) -> HealthResponse:
     text_index = getattr(request.app.state, 'text_index_loaded', False)
     database = DB_PATH.exists()  # se mira en cada llamada: la base puede crearse después
     return HealthResponse(
-        status='ok' if loaded else 'unavailable', graph_loaded=loaded,
-        text_index_loaded=text_index, database_found=database,
+        status='ok' if loaded else 'unavailable',
+        graph_loaded=loaded,
+        text_index_loaded=text_index,
+        database_found=database,
         missing=missing_parts(loaded, text_index, database),
-        profile=profile.get('name'), provider=profile.get('provider'), model=profile.get('model'),
+        profile=profile.get('name'),
+        provider=profile.get('provider'),
+        model=profile.get('model'),
         require_sql_approval=False,
         startup_seconds=getattr(request.app.state, 'startup_seconds', None),
     )
@@ -178,6 +207,7 @@ def health(request: Request, response: Response) -> HealthResponse:
 # =============================================================================
 def main() -> None:
     import uvicorn
+
     uvicorn.run('financial_analyst_agent.api:app', host=HOST, port=PORT)
 
 

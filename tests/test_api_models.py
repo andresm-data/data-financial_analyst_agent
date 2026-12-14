@@ -1,4 +1,5 @@
 """Pruebas de los modelos Pydantic de la API (sin servidor ni modelo de lenguaje)."""
+
 import csv
 import difflib
 import re
@@ -31,22 +32,27 @@ def eval_questions() -> list[str]:
 # =============================================================================
 # AskRequest
 def test_strips_spaces_from_the_question():
-    assert AskRequest(question='  What were Citigroup deposits in 2019?\n').question == \
-        'What were Citigroup deposits in 2019?'
+    assert (
+        AskRequest(question='  What were Citigroup deposits in 2019?\n').question
+        == 'What were Citigroup deposits in 2019?'
+    )
 
 
 def test_accepts_a_question_at_the_maximum_length():
     assert len(AskRequest(question='a' * MAX_QUESTION_CHARS).question) == MAX_QUESTION_CHARS
 
 
-@pytest.mark.parametrize('value, error_type', [
-    ('', 'string_too_short'),
-    ('   \n\t ', 'string_too_short'),
-    ('a' * (MAX_QUESTION_CHARS + 1), 'string_too_long'),
-    (123, 'string_type'),
-    (None, 'string_type'),
-    (['What?'], 'string_type'),
-])
+@pytest.mark.parametrize(
+    'value, error_type',
+    [
+        ('', 'string_too_short'),
+        ('   \n\t ', 'string_too_short'),
+        ('a' * (MAX_QUESTION_CHARS + 1), 'string_too_long'),
+        (123, 'string_type'),
+        (None, 'string_type'),
+        (['What?'], 'string_type'),
+    ],
+)
 def test_rejects_invalid_questions(value, error_type):
     with pytest.raises(ValidationError) as info:
         AskRequest(question=value)
@@ -68,17 +74,30 @@ def test_requires_the_question_and_rejects_extra_fields():
 # =============================================================================
 # AskResponse
 STATE = {
-    'question': 'q', 'route': 'text', 'answer': 'Some answer.', 'sql': None, 'error': [],
-    'sources': [{'company': 'Citigroup', 'fiscal_year': 2024, 'section': 'Risk Factors',
-                 'source_file': 'f.txt', 'label': 'Citigroup | FY2024 | Risk Factors', 'text': 'long'}],
+    'question': 'q',
+    'route': 'text',
+    'answer': 'Some answer.',
+    'sql': None,
+    'error': [],
+    'sources': [
+        {
+            'company': 'Citigroup',
+            'fiscal_year': 2024,
+            'section': 'Risk Factors',
+            'source_file': 'f.txt',
+            'label': 'Citigroup | FY2024 | Risk Factors',
+            'text': 'long',
+        }
+    ],
 }
 
 
 def test_builds_the_response_from_the_agent_state():
     response = AskResponse.from_agent_state(STATE, latency_ms=1234)
     assert response.route == 'text'
-    assert response.sources == [Source(company='Citigroup', year=2024, section='Risk Factors',
-                                       source_file='f.txt')]
+    assert response.sources == [
+        Source(company='Citigroup', year=2024, section='Risk Factors', source_file='f.txt')
+    ]
     assert response.sql is None and response.latency_ms == 1234
     assert 'text' not in response.sources[0].model_dump()  # el texto del chunk no se envía
 

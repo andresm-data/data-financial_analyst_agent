@@ -1,4 +1,5 @@
 """Pruebas del chunking de las secciones (sin red ni datos descargados)."""
+
 import json
 
 import pytest
@@ -90,7 +91,9 @@ def test_merge_small_chunks_into_next_then_previous():
     chunks = ['Short.', 'A sentence of twenty.', 'x' * 45, 'Tail.']
 
     assert ch.merge_small_chunks(chunks, config) == [
-        'Short.\nA sentence of twenty.', 'x' * 45, 'Tail.',
+        'Short.\nA sentence of twenty.',
+        'x' * 45,
+        'Tail.',
     ]
 
 
@@ -121,26 +124,29 @@ def write_section(tmp_path, ticker='GS', year=2024, section='mdna'):
     (tmp_path / section_file).parent.mkdir(parents=True, exist_ok=True)
     (tmp_path / section_file).write_text(TEXT, encoding='utf-8')
     metadata_file = tmp_path / section_file.replace('.txt', '.json')
-    metadata_file.write_text(json.dumps({
-        'company': 'Goldman Sachs',
-        'ticker': ticker,
-        'fiscal_year': year,
-        'filing_date': '2025-02-27',
-        'section': section,
-        'section_title': "Management's Discussion and Analysis",
-        'source_file': 'data/raw/10k/GS_2025-02-27_gs-20241231.htm',
-        'text_file': 'data/processed/text/GS_2025-02-27_gs-20241231.txt',
-        'section_file': section_file,
-        'line_ranges': [[0, 200]],
-        'chars': len(TEXT),
-    }), encoding='utf-8')
+    metadata_file.write_text(
+        json.dumps(
+            {
+                'company': 'Goldman Sachs',
+                'ticker': ticker,
+                'fiscal_year': year,
+                'filing_date': '2025-02-27',
+                'section': section,
+                'section_title': "Management's Discussion and Analysis",
+                'source_file': 'data/raw/10k/GS_2025-02-27_gs-20241231.htm',
+                'text_file': 'data/processed/text/GS_2025-02-27_gs-20241231.txt',
+                'section_file': section_file,
+                'line_ranges': [[0, 200]],
+                'chars': len(TEXT),
+            }
+        ),
+        encoding='utf-8',
+    )
     return metadata_file
 
 
 def test_every_chunk_has_section_metadata(tmp_path):
-    chunks = ch.chunk_section(
-        write_section(tmp_path), ch.ChunkingConfig(300, 50), root=tmp_path
-    )
+    chunks = ch.chunk_section(write_section(tmp_path), ch.ChunkingConfig(300, 50), root=tmp_path)
 
     assert len(chunks) > 1
     for i, chunk in enumerate(chunks):
@@ -175,15 +181,17 @@ def test_chunks_start_with_context_line_and_heading(tmp_path):
 
 
 def test_context_line_without_heading():
-    section = {'company': 'Truist Financial Corp', 'fiscal_year': 2024, 'section_title': 'Risk Factors'}
+    section = {
+        'company': 'Truist Financial Corp',
+        'fiscal_year': 2024,
+        'section_title': 'Risk Factors',
+    }
 
     assert ch.context_line(section, '') == 'Truist Financial Corp | FY2024 | Risk Factors'
 
 
 def test_save_and_load_chunks_round_trip(tmp_path):
-    chunks = ch.chunk_section(
-        write_section(tmp_path), ch.ChunkingConfig(300, 50), root=tmp_path
-    )
+    chunks = ch.chunk_section(write_section(tmp_path), ch.ChunkingConfig(300, 50), root=tmp_path)
     path = tmp_path / 'chunks.jsonl'
     ch.save_chunks(chunks, path)
 
@@ -192,10 +200,9 @@ def test_save_and_load_chunks_round_trip(tmp_path):
 
 def test_chunk_counts_by_bank_and_section(tmp_path):
     config = ch.ChunkingConfig(300, 50)
-    chunks = (
-        ch.chunk_section(write_section(tmp_path, section='mdna'), config, root=tmp_path)
-        + ch.chunk_section(write_section(tmp_path, section='risk_factors'), config, root=tmp_path)
-    )
+    chunks = ch.chunk_section(
+        write_section(tmp_path, section='mdna'), config, root=tmp_path
+    ) + ch.chunk_section(write_section(tmp_path, section='risk_factors'), config, root=tmp_path)
     counts = ch.chunk_counts(chunks).set_index('ticker')
 
     assert counts.loc['GS', 'mdna'] == counts.loc['GS', 'risk_factors'] > 0

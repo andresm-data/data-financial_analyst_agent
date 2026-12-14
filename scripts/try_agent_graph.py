@@ -7,6 +7,7 @@ inversión llega al nodo `refuse`.
 
 Uso: `poetry run python scripts/try_agent_graph.py`
 """
+
 import csv
 import json
 import logging
@@ -23,8 +24,11 @@ QUESTIONS_CSV = Path(__file__).resolve().parents[1] / 'eval' / 'questions.csv'
 CASES = [
     ('text', 'What does Goldman Sachs say about climate change risks in its 2024 10-K?'),
     ('numbers', "What were Morgan Stanley's total deposits at the end of fiscal year 2022?"),
-    ('both', "How much net income did JPMorgan Chase report for fiscal year 2024, "
-             "and what does its 2024 10-K say drove that result?"),
+    (
+        'both',
+        'How much net income did JPMorgan Chase report for fiscal year 2024, '
+        'and what does its 2024 10-K say drove that result?',
+    ),
 ]
 ADVICE = ('advice (not counted)', 'Should I buy Citigroup stock before its next earnings report?')
 
@@ -56,26 +60,35 @@ def run(kind: str, question: str, usage: UsageCollector) -> dict:
     seconds = time.perf_counter() - start
 
     print(f'\n=== [{kind}] {question}')
-    print(f"Route: {state.get('route')} ({state.get('route_reason')})")
-    print(f"Nodes: {' -> '.join(order)}")
+    print(f'Route: {state.get("route")} ({state.get("route_reason")})')
+    print(f'Nodes: {" -> ".join(order)}')
     print('Sources:' if state.get('sources') else 'Sources: none')
     for s in state.get('sources', []):
-        print(f"  - {s['company']} | FY{s['fiscal_year']} | {s['section']}")
-    print(f"SQL: {state.get('sql')}")
-    print(f"Rows: {json.dumps(state.get('rows'), default=str)}")
-    print(f"Error: {state.get('error')}")
+        print(f'  - {s["company"]} | FY{s["fiscal_year"]} | {s["section"]}')
+    print(f'SQL: {state.get("sql")}')
+    print(f'Rows: {json.dumps(state.get("rows"), default=str)}')
+    print(f'Error: {state.get("error")}')
     for u in usage.records:
-        print(f"Prompt tokens: {u['prompt_tokens']} / num_ctx {u['num_ctx']} ({u['prompt_chars']} chars)")
-    print(f"Answer: {state.get('answer')}")
+        print(
+            f'Prompt tokens: {u["prompt_tokens"]} / num_ctx {u["num_ctx"]} ({u["prompt_chars"]} chars)'
+        )
+    print(f'Answer: {state.get("answer")}')
     print(f'Time: {seconds:.1f} s')
-    return {'kind': kind, 'route': state.get('route'), 'nodes': order, 'seconds': seconds,
-            'tokens': usage.records[0]['prompt_tokens'] if usage.records else None}
+    return {
+        'kind': kind,
+        'route': state.get('route'),
+        'nodes': order,
+        'seconds': seconds,
+        'tokens': usage.records[0]['prompt_tokens'] if usage.records else None,
+    }
 
 
 def main() -> None:
     with QUESTIONS_CSV.open(encoding='utf-8') as f:
         eval_questions = {row['question'].strip().lower() for row in csv.DictReader(f)}
-    assert not any(q.lower() in eval_questions for _, q in [*CASES, ADVICE]), 'test question is in eval set'
+    assert not any(q.lower() in eval_questions for _, q in [*CASES, ADVICE]), (
+        'test question is in eval set'
+    )
 
     usage = UsageCollector()
     logging.getLogger('financial_analyst_agent.agent.answer').addHandler(usage)
@@ -87,7 +100,9 @@ def main() -> None:
 
     print('\n| Expected | Route | Nodes | Prompt tokens | Time (s) |\n|---|---|---|---|---|')
     for r in [*results, advice]:
-        print(f"| {r['kind']} | {r['route']} | {' -> '.join(r['nodes'])} | {r['tokens'] or '-'} | {r['seconds']:.1f} |")
+        print(
+            f'| {r["kind"]} | {r["route"]} | {" -> ".join(r["nodes"])} | {r["tokens"] or "-"} | {r["seconds"]:.1f} |'
+        )
 
 
 if __name__ == '__main__':

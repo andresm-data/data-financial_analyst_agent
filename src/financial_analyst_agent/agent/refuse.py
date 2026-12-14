@@ -7,6 +7,7 @@ reportes. Las métricas de la oferta se leen de `config/metrics.yaml` y los
 ejemplos no llevan cifras de resultados. El motivo del clasificador
 (`route_reason`) solo va al log.
 """
+
 import logging
 from functools import cache
 
@@ -32,16 +33,20 @@ def refuse_message() -> str:
     words = {name: synonyms[0] for name, synonyms in load_metric_names().items()}
     *first, last = words.values()
     examples = [text.format(metric=words.get(metric)) for metric, text in EXAMPLES]
-    return '\n'.join([
-        'I cannot give investment advice or predictions, and I only answer questions about the '
-        "banks' 10-K annual reports.",
-        f'I can share facts from those reports: yearly figures ({", ".join(first)} and {last}), '
-        f'{REPORT_TOPICS}. For example:',
-        *(f'  - {example}' for example in examples),
-    ])
+    return '\n'.join(
+        [
+            'I cannot give investment advice or predictions, and I only answer questions about the '
+            "banks' 10-K annual reports.",
+            f'I can share facts from those reports: yearly figures ({", ".join(first)} and {last}), '
+            f'{REPORT_TOPICS}. For example:',
+            *(f'  - {example}' for example in examples),
+        ]
+    )
 
 
 def refuse(state: AgentState) -> AgentState:
     """Nodo: devuelve siempre el mismo mensaje y deja el motivo en el log."""
-    logger.info('Question refused: route=%s reason=%r', state.get('route'), state.get('route_reason'))
+    logger.info(
+        'Question refused: route=%s reason=%r', state.get('route'), state.get('route_reason')
+    )
     return {'answer': refuse_message()}

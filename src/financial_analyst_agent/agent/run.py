@@ -14,6 +14,7 @@ Langfuse, cada ejecución envía una traza (ver `financial_analyst_agent.observa
 
 Uso: `poetry run python -m financial_analyst_agent.agent.run "pregunta"`
 """
+
 import logging
 import sys
 import uuid
@@ -66,12 +67,18 @@ def make_config(thread_id: str, recursion_limit: int) -> dict:
     return {'configurable': {'thread_id': thread_id}, 'recursion_limit': recursion_limit}
 
 
-def invoke(graph_input: AgentState | Command, question: str, config: dict) -> AgentState | NeedsApproval:
+def invoke(
+    graph_input: AgentState | Command, question: str, config: dict
+) -> AgentState | NeedsApproval:
     """Ejecuta o reanuda el grafo hasta la respuesta final o hasta la pausa."""
     state = build_graph().invoke(graph_input, with_tracing(config))
     if pauses := state.get('__interrupt__'):
-        return NeedsApproval(status=NEEDS_APPROVAL, thread_id=config['configurable']['thread_id'],
-                             question=question, message=pauses[0].value)
+        return NeedsApproval(
+            status=NEEDS_APPROVAL,
+            thread_id=config['configurable']['thread_id'],
+            question=question,
+            message=pauses[0].value,
+        )
     return state
 
 
@@ -86,7 +93,9 @@ def error_state(question: str, exc: Exception) -> AgentState:
 
 # =============================================================================
 def run_agent(
-    question: str, recursion_limit: int = RECURSION_LIMIT, require_sql_approval: bool | None = None,
+    question: str,
+    recursion_limit: int = RECURSION_LIMIT,
+    require_sql_approval: bool | None = None,
 ) -> AgentState | NeedsApproval:
     """Responde una pregunta, o devuelve `NeedsApproval`; nunca lanza una excepción.
 
@@ -96,14 +105,19 @@ def run_agent(
     try:
         if require_sql_approval is None:
             require_sql_approval = load_require_sql_approval()
-        graph_input: AgentState = {'question': question, 'require_sql_approval': require_sql_approval}
+        graph_input: AgentState = {
+            'question': question,
+            'require_sql_approval': require_sql_approval,
+        }
         return invoke(graph_input, question, make_config(str(uuid.uuid4()), recursion_limit))
     except Exception as exc:  # última barrera: los nodos ya manejan sus propios errores
         return error_state(question, exc)
 
 
 def resume_agent(
-    thread_id: str, decision: str, recursion_limit: int = RECURSION_LIMIT,
+    thread_id: str,
+    decision: str,
+    recursion_limit: int = RECURSION_LIMIT,
 ) -> AgentState | NeedsApproval:
     """Continúa una ejecución en pausa. Solo "yes" aprueba; nunca lanza una excepción.
 

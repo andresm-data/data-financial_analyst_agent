@@ -21,6 +21,7 @@ Uso rápido:
     poetry run python -m financial_analyst_agent.agent.tools text "pregunta"
     poetry run python -m financial_analyst_agent.agent.tools sql "pregunta"
 """
+
 import json
 import logging
 import sys
@@ -67,10 +68,14 @@ def to_source(doc: Document) -> Source:
     meta = doc.metadata
     section = meta.get('section_title') or meta.get('section')
     if meta.get('heading'):
-        section = f"{section} > {meta['heading']}"
+        section = f'{section} > {meta["heading"]}'
     return Source(
-        company=meta.get('company'), fiscal_year=meta.get('fiscal_year'), section=section,
-        source_file=meta.get('source_file'), label=source_label(doc), text=doc.page_content,
+        company=meta.get('company'),
+        fiscal_year=meta.get('fiscal_year'),
+        section=section,
+        source_file=meta.get('source_file'),
+        label=source_label(doc),
+        text=doc.page_content,
     )
 
 
@@ -91,11 +96,18 @@ def query_sql(state: AgentState, tool=None) -> AgentState:
         return {'error': [failure('query_sql', NOT_APPROVED)]}
 
     result = (tool or answer_with_sql)(state['question'])
-    update: AgentState = {'sql': result['sql'], 'rows': result['rows'],
-                          'sql_attempts': result.get('attempts')}
+    update: AgentState = {
+        'sql': result['sql'],
+        'rows': result['rows'],
+        'sql_attempts': result.get('attempts'),
+    }
     if result['error']:
-        logger.error('SQL tool failed after %s attempts: error=%s sql=%r',
-                     result.get('attempts'), result['error'], result['sql'])
+        logger.error(
+            'SQL tool failed after %s attempts: error=%s sql=%r',
+            result.get('attempts'),
+            result['error'],
+            result['sql'],
+        )
         update['error'] = [failure_from_sql(result['error'])]
     return update
 

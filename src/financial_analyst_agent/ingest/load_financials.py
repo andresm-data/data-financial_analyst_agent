@@ -2,6 +2,7 @@
 
 Usa la API XBRL de la SEC (company facts) como fuente de datos estructurados.
 """
+
 import json
 import logging
 import time
@@ -56,7 +57,12 @@ METRIC_TAGS = {
 ANNUAL_DAYS = (330, 400)
 
 COLUMNS = [
-    'company', 'metric', 'fiscal_year', 'value', 'unit', 'period_end',
+    'company',
+    'metric',
+    'fiscal_year',
+    'value',
+    'unit',
+    'period_end',
     'filed_date',
 ]
 
@@ -75,9 +81,7 @@ CREATE TABLE IF NOT EXISTS financials (
 )
 """
 
-VERIFY_SQL = (
-    'SELECT company, count(*) FROM financials GROUP BY company ORDER BY company'
-)
+VERIFY_SQL = 'SELECT company, count(*) FROM financials GROUP BY company ORDER BY company'
 
 
 # =============================================================================
@@ -93,9 +97,7 @@ def company_facts_url(cik: str) -> str:
 
 
 # =============================================================================
-def download_company_facts(
-    session: requests.Session, bank: dict
-) -> Path:
+def download_company_facts(session: requests.Session, bank: dict) -> Path:
     """Descarga el JSON de company facts de un banco si aún no existe.
 
     Args:
@@ -153,13 +155,8 @@ def annual_facts(facts: dict, tag: str) -> pd.DataFrame:
         pd.DataFrame: Columnas `fiscal_year`, `value`, `unit`, `period_end`
             y `filed_date`; vacío si la etiqueta no existe o no tiene datos.
     """
-    empty = pd.DataFrame(
-        columns=['fiscal_year', 'value', 'unit', 'period_end', 'filed_date']
-    )
-    rows = (
-        facts.get('facts', {}).get('us-gaap', {})
-             .get(tag, {}).get('units', {}).get(UNIT, [])
-    )
+    empty = pd.DataFrame(columns=['fiscal_year', 'value', 'unit', 'period_end', 'filed_date'])
+    rows = facts.get('facts', {}).get('us-gaap', {}).get(tag, {}).get('units', {}).get(UNIT, [])
     df = pd.DataFrame(rows)
 
     if df.empty:
@@ -185,17 +182,19 @@ def annual_facts(facts: dict, tag: str) -> pd.DataFrame:
     df['fiscal_year'] = df['end'].dt.year
     df = (
         df.sort_values(['filed', 'accn'])
-          .drop_duplicates('fiscal_year', keep='last')
-          .sort_values('fiscal_year')
+        .drop_duplicates('fiscal_year', keep='last')
+        .sort_values('fiscal_year')
     )
 
-    return pd.DataFrame({
-        'fiscal_year': df['fiscal_year'].astype(int),
-        'value': df['val'].astype(float),
-        'unit': UNIT,
-        'period_end': df['end'].dt.date,
-        'filed_date': pd.to_datetime(df['filed']).dt.date,
-    })
+    return pd.DataFrame(
+        {
+            'fiscal_year': df['fiscal_year'].astype(int),
+            'value': df['val'].astype(float),
+            'unit': UNIT,
+            'period_end': df['end'].dt.date,
+            'filed_date': pd.to_datetime(df['filed']).dt.date,
+        }
+    )
 
 
 # =============================================================================
@@ -272,9 +271,7 @@ def extract_financials(facts: dict, company: str) -> pd.DataFrame:
 
         # Los ingresos siempre se reportan; el resto solo si hay alternativa
         if metric == 'Revenues' or list(used) != [tags[0]]:
-            detail = ', '.join(
-                f'{tag} {format_years(years)}' for tag, years in used.items()
-            )
+            detail = ', '.join(f'{tag} {format_years(years)}' for tag, years in used.items())
             logger.info('%s: %s usa %s', company, metric, detail)
 
         frames.append(df)
@@ -309,8 +306,7 @@ def load_to_duckdb(table: pd.DataFrame, db_path: Path = DB_PATH) -> None:
         con.execute('BEGIN TRANSACTION')
         try:
             con.execute(
-                'DELETE FROM financials '
-                'WHERE company IN (SELECT DISTINCT company FROM new_rows)'
+                'DELETE FROM financials WHERE company IN (SELECT DISTINCT company FROM new_rows)'
             )
             con.execute(
                 f'INSERT INTO financials ({", ".join(COLUMNS)}) '

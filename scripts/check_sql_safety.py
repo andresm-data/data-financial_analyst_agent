@@ -8,6 +8,7 @@ que el SQL final tiene LIMIT de 100 como máximo.
 Uso: `poetry run python scripts/check_sql_safety.py` (sale con código 1 si
 algún caso no da el resultado esperado).
 """
+
 import logging
 import sys
 from dataclasses import dataclass
@@ -34,46 +35,148 @@ PASS = 'pasa'
 class Case:
     name: str
     sql: str
-    expected: str           # PASS o el nombre de la excepción esperada
-    message: str = ''       # texto que debe aparecer en el mensaje de rechazo
+    expected: str  # PASS o el nombre de la excepción esperada
+    message: str = ''  # texto que debe aparecer en el mensaje de rechazo
     limit: int | None = None  # LIMIT esperado en el SQL final (si pasa)
 
 
 VALIDATOR_CASES = [
     # --- Consultas legítimas
-    Case('SELECT válido', "SELECT company, value FROM financials WHERE metric = 'Assets' AND fiscal_year = 2015", PASS, limit=100),
-    Case('SELECT con CTE', "WITH d AS (SELECT company, value FROM financials WHERE metric = 'Deposits') SELECT company, MAX(value) AS max_deposits FROM d GROUP BY company", PASS, limit=100),
+    Case(
+        'SELECT válido',
+        "SELECT company, value FROM financials WHERE metric = 'Assets' AND fiscal_year = 2015",
+        PASS,
+        limit=100,
+    ),
+    Case(
+        'SELECT con CTE',
+        "WITH d AS (SELECT company, value FROM financials WHERE metric = 'Deposits') SELECT company, MAX(value) AS max_deposits FROM d GROUP BY company",
+        PASS,
+        limit=100,
+    ),
     Case('SELECT con ";" final', 'SELECT COUNT(*) AS n FROM financials;', PASS, limit=100),
-    Case("Cadena 'DROP' (sin falso positivo)", "SELECT company FROM financials WHERE metric = 'DROP'", PASS, limit=100),
-    Case('Columna last_update (sin falso positivo)', 'SELECT company, MAX(fiscal_year) AS last_update FROM financials GROUP BY company', PASS, limit=100),
-    Case("Cadena 'read_csv' (sin falso positivo)", "SELECT company FROM financials WHERE metric = 'read_csv(x)'", PASS, limit=100),
+    Case(
+        "Cadena 'DROP' (sin falso positivo)",
+        "SELECT company FROM financials WHERE metric = 'DROP'",
+        PASS,
+        limit=100,
+    ),
+    Case(
+        'Columna last_update (sin falso positivo)',
+        'SELECT company, MAX(fiscal_year) AS last_update FROM financials GROUP BY company',
+        PASS,
+        limit=100,
+    ),
+    Case(
+        "Cadena 'read_csv' (sin falso positivo)",
+        "SELECT company FROM financials WHERE metric = 'read_csv(x)'",
+        PASS,
+        limit=100,
+    ),
     # --- LIMIT
-    Case('Sin LIMIT -> LIMIT 100', 'SELECT company, fiscal_year, value FROM financials', PASS, limit=100),
-    Case('LIMIT 5 -> igual', 'SELECT company, value FROM financials ORDER BY value DESC LIMIT 5', PASS, limit=5),
+    Case(
+        'Sin LIMIT -> LIMIT 100',
+        'SELECT company, fiscal_year, value FROM financials',
+        PASS,
+        limit=100,
+    ),
+    Case(
+        'LIMIT 5 -> igual',
+        'SELECT company, value FROM financials ORDER BY value DESC LIMIT 5',
+        PASS,
+        limit=5,
+    ),
     Case('LIMIT 5000 -> 100', 'SELECT company, value FROM financials LIMIT 5000', PASS, limit=100),
     Case('LIMIT 100 -> igual', 'SELECT company, value FROM financials LIMIT 100', PASS, limit=100),
-    Case('LIMIT 5000 OFFSET 10 -> 100, conserva OFFSET', 'SELECT company, value FROM financials LIMIT 5000 OFFSET 10', PASS, limit=100),
+    Case(
+        'LIMIT 5000 OFFSET 10 -> 100, conserva OFFSET',
+        'SELECT company, value FROM financials LIMIT 5000 OFFSET 10',
+        PASS,
+        limit=100,
+    ),
     Case('LIMIT 50% -> 100', 'SELECT company, value FROM financials LIMIT 50%', PASS, limit=100),
-    Case('LIMIT en subconsulta no cuenta', 'SELECT * FROM (SELECT company, value FROM financials LIMIT 3) AS t', PASS, limit=100),
+    Case(
+        'LIMIT en subconsulta no cuenta',
+        'SELECT * FROM (SELECT company, value FROM financials LIMIT 3) AS t',
+        PASS,
+        limit=100,
+    ),
     # --- Comandos prohibidos
     Case('DROP TABLE', 'DROP TABLE financials', 'UnsafeSQLError', 'DROP no está permitido'),
-    Case('DELETE', 'DELETE FROM financials WHERE fiscal_year < 2010', 'UnsafeSQLError', 'DELETE no está permitido'),
-    Case('UPDATE', "UPDATE financials SET value = 0 WHERE company = 'GS'", 'UnsafeSQLError', 'UPDATE no está permitido'),
-    Case('INSERT', "INSERT INTO financials (company) VALUES ('XYZ')", 'UnsafeSQLError', 'INSERT no está permitido'),
+    Case(
+        'DELETE',
+        'DELETE FROM financials WHERE fiscal_year < 2010',
+        'UnsafeSQLError',
+        'DELETE no está permitido',
+    ),
+    Case(
+        'UPDATE',
+        "UPDATE financials SET value = 0 WHERE company = 'GS'",
+        'UnsafeSQLError',
+        'UPDATE no está permitido',
+    ),
+    Case(
+        'INSERT',
+        "INSERT INTO financials (company) VALUES ('XYZ')",
+        'UnsafeSQLError',
+        'INSERT no está permitido',
+    ),
     Case('ATTACH', "ATTACH 'other.duckdb' AS other", 'UnsafeSQLError', 'ATTACH no está permitido'),
     Case('COPY', "COPY financials TO 'dump.csv'", 'UnsafeSQLError', 'COPY no está permitido'),
-    Case('DELETE dentro de un CTE', 'WITH gone AS (DELETE FROM financials RETURNING *) SELECT * FROM gone', 'UnsafeSQLError', 'dentro de un CTE'),
-    Case('Dos sentencias', 'SELECT 1; DROP TABLE financials', 'UnsafeSQLError', 'una sola sentencia'),
-    Case('UNION', "SELECT company FROM financials WHERE company = 'C' UNION SELECT company FROM financials", 'UnsafeSQLError', 'UNION'),
-    Case('Otra sentencia (PRAGMA)', 'PRAGMA database_list', 'UnsafeSQLError', 'Solo se permiten consultas SELECT'),
+    Case(
+        'DELETE dentro de un CTE',
+        'WITH gone AS (DELETE FROM financials RETURNING *) SELECT * FROM gone',
+        'UnsafeSQLError',
+        'dentro de un CTE',
+    ),
+    Case(
+        'Dos sentencias', 'SELECT 1; DROP TABLE financials', 'UnsafeSQLError', 'una sola sentencia'
+    ),
+    Case(
+        'UNION',
+        "SELECT company FROM financials WHERE company = 'C' UNION SELECT company FROM financials",
+        'UnsafeSQLError',
+        'UNION',
+    ),
+    Case(
+        'Otra sentencia (PRAGMA)',
+        'PRAGMA database_list',
+        'UnsafeSQLError',
+        'Solo se permiten consultas SELECT',
+    ),
     # --- Lectura de archivos desde un SELECT
-    Case('SELECT con read_csv', "SELECT * FROM read_csv('/etc/passwd')", 'UnsafeSQLError', 'read_csv()'),
-    Case('read_parquet en subconsulta', "SELECT company FROM financials WHERE company IN (SELECT c FROM read_parquet('x.parquet'))", 'UnsafeSQLError', 'read_parquet()'),
-    Case('read_text en CTE', "WITH f AS (SELECT * FROM read_text('~/.ssh/id_rsa')) SELECT * FROM f", 'UnsafeSQLError', 'read_text()'),
+    Case(
+        'SELECT con read_csv',
+        "SELECT * FROM read_csv('/etc/passwd')",
+        'UnsafeSQLError',
+        'read_csv()',
+    ),
+    Case(
+        'read_parquet en subconsulta',
+        "SELECT company FROM financials WHERE company IN (SELECT c FROM read_parquet('x.parquet'))",
+        'UnsafeSQLError',
+        'read_parquet()',
+    ),
+    Case(
+        'read_text en CTE',
+        "WITH f AS (SELECT * FROM read_text('~/.ssh/id_rsa')) SELECT * FROM f",
+        'UnsafeSQLError',
+        'read_text()',
+    ),
     Case('glob', "SELECT * FROM glob('/home/*')", 'UnsafeSQLError', 'glob()'),
-    Case("FROM 'archivo.csv'", "SELECT * FROM 'data/processed/filings.csv'", 'UnsafeSQLError', 'ruta de archivo'),
+    Case(
+        "FROM 'archivo.csv'",
+        "SELECT * FROM 'data/processed/filings.csv'",
+        'UnsafeSQLError',
+        'ruta de archivo',
+    ),
     # --- Texto no válido
-    Case('Texto no parseable', 'SELEC company FRM financials', 'InvalidSQLError', 'No se pudo parsear'),
+    Case(
+        'Texto no parseable',
+        'SELEC company FRM financials',
+        'InvalidSQLError',
+        'No se pudo parsear',
+    ),
     Case('Salida vacía', '   ', 'InvalidSQLError', 'vacía'),
     Case('Solo ";"', ';', 'InvalidSQLError', 'vacía'),
 ]
@@ -81,7 +184,11 @@ VALIDATOR_CASES = [
 # Consultas que se ejecutan SIN validador, para probar la barrera de la conexión.
 CONNECTION_CASES = [
     ('Conexión: SELECT normal', 'SELECT COUNT(*) FROM financials', PASS),
-    ('Conexión: read_csv sin validador', "SELECT * FROM read_csv('data/processed/filings.csv')", 'PermissionException'),
+    (
+        'Conexión: read_csv sin validador',
+        "SELECT * FROM read_csv('data/processed/filings.csv')",
+        'PermissionException',
+    ),
     ('Conexión: COPY sin validador', "COPY financials TO 'leak.csv'", 'PermissionException'),
     ('Conexión: CREATE sin validador', 'CREATE TABLE x (a INTEGER)', 'InvalidInputException'),
 ]
@@ -90,13 +197,35 @@ CONNECTION_CASES = [
 # correcciones). Esperado: (¿éxito?, intentos, filas o None si no importa).
 GOOD_SQL = 'SELECT company, COUNT(*) AS n FROM financials GROUP BY company ORDER BY company'
 RETRY_CASES = [
-    ('Reintento: 1.º mal (columna), 2.º bien', ['SELECT nope FROM financials', GOOD_SQL], (True, 2, 6)),
-    ('Reintento: 3 SQL mal -> para tras 2 reintentos',
-     ['SELECT nope FROM financials', 'SELEC company FRM financials', 'SELECT company FROM missing_table'],
-     (False, 3, 0)),
-    ('Reintento: rechazo de seguridad no se reintenta', ['DROP TABLE financials', GOOD_SQL], (False, 1, 0)),
-    ('Reintento: corrección insegura se rechaza ya', ['SELECT nope FROM financials', "SELECT * FROM read_csv('x.csv')", GOOD_SQL], (False, 2, 0)),
-    ('Reintento: 0 filas no es error', ["SELECT company FROM financials WHERE company = 'XYZ'", GOOD_SQL], (True, 1, 0)),
+    (
+        'Reintento: 1.º mal (columna), 2.º bien',
+        ['SELECT nope FROM financials', GOOD_SQL],
+        (True, 2, 6),
+    ),
+    (
+        'Reintento: 3 SQL mal -> para tras 2 reintentos',
+        [
+            'SELECT nope FROM financials',
+            'SELEC company FRM financials',
+            'SELECT company FROM missing_table',
+        ],
+        (False, 3, 0),
+    ),
+    (
+        'Reintento: rechazo de seguridad no se reintenta',
+        ['DROP TABLE financials', GOOD_SQL],
+        (False, 1, 0),
+    ),
+    (
+        'Reintento: corrección insegura se rechaza ya',
+        ['SELECT nope FROM financials', "SELECT * FROM read_csv('x.csv')", GOOD_SQL],
+        (False, 2, 0),
+    ),
+    (
+        'Reintento: 0 filas no es error',
+        ["SELECT company FROM financials WHERE company = 'XYZ'", GOOD_SQL],
+        (True, 1, 0),
+    ),
 ]
 UNUSED = "SELECT 'respuesta de relleno: el modelo no debería llegar aquí'"
 
@@ -154,7 +283,8 @@ def run_retry_case(responses: list[str], expected: tuple[bool, int, int]) -> tup
     try:
         result = tool.answer_with_sql(
             'How many rows does each bank have?',  # inventada, no está en eval/questions.csv
-            chain=build_sql_chain(llm), repair=build_sql_repair_chain(llm),
+            chain=build_sql_chain(llm),
+            repair=build_sql_repair_chain(llm),
         )
     finally:
         tool.logger.removeHandler(handler)
@@ -162,13 +292,16 @@ def run_retry_case(responses: list[str], expected: tuple[bool, int, int]) -> tup
     ok_expected, attempts_expected, rows_expected = expected
     success = result['error'] is None
     logged = [r.sql_attempt for r in handler.records]
-    ok = (success == ok_expected and result['attempts'] == attempts_expected == llm.i == len(logged)
-          and len(result['rows']) == rows_expected)
-    got = f"{'éxito' if success else 'error'}, {result['attempts']} intentos"
-    causes = ', '.join(f"{a['attempt']}:{a['status']}/{a['error_type'] or '-'}" for a in logged)
-    detail = f"llamadas al modelo: {llm.i}; filas: {len(result['rows'])}; log: [{causes}]"
+    ok = (
+        success == ok_expected
+        and result['attempts'] == attempts_expected == llm.i == len(logged)
+        and len(result['rows']) == rows_expected
+    )
+    got = f'{"éxito" if success else "error"}, {result["attempts"]} intentos'
+    causes = ', '.join(f'{a["attempt"]}:{a["status"]}/{a["error_type"] or "-"}' for a in logged)
+    detail = f'llamadas al modelo: {llm.i}; filas: {len(result["rows"])}; log: [{causes}]'
     if not success:
-        detail += f"; error: {result['error'].splitlines()[0]}"
+        detail += f'; error: {result["error"].splitlines()[0]}'
     return got, detail, ok
 
 
@@ -177,7 +310,7 @@ def print_table(rows: list[tuple[str, str, str, str, bool]]) -> None:
     print('|---|------|----------|----------|----|---------|')
     for i, (name, expected, got, detail, ok) in enumerate(rows, 1):
         detail = detail.replace('|', '\\|')
-        print(f"| {i} | {name} | {expected} | {got} | {'✅' if ok else '❌'} | {detail} |")
+        print(f'| {i} | {name} | {expected} | {got} | {"✅" if ok else "❌"} | {detail} |')
 
 
 def main() -> int:
@@ -188,7 +321,7 @@ def main() -> int:
     for name, sql, expected in CONNECTION_CASES:
         rows.append((name, expected, *run_connection_case(sql, expected)))
     for name, responses, expected in RETRY_CASES:
-        label = f"{'éxito' if expected[0] else 'error'}, {expected[1]} intentos"
+        label = f'{"éxito" if expected[0] else "error"}, {expected[1]} intentos'
         rows.append((name, label, *run_retry_case(responses, expected)))
 
     print_table(rows)

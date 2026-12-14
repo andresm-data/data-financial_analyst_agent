@@ -13,6 +13,7 @@ Para cada línea de cada sección (ya limpia, como se divide en chunks):
 Imprime precisión y recall por banco y ejemplos de errores. Uso:
 `poetry run table_eval`.
 """
+
 import json
 import random
 import warnings

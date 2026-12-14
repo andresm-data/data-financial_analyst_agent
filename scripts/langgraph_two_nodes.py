@@ -7,6 +7,7 @@ Al final imprime el diagrama Mermaid con `get_graph().draw_mermaid()`.
 
 Uso: `poetry run python scripts/langgraph_two_nodes.py`
 """
+
 from typing import TypedDict
 
 from langgraph.graph import END, START, StateGraph

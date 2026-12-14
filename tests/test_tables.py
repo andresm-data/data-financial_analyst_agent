@@ -1,4 +1,5 @@
 """Pruebas de la detección de tablas y del chunking que no las parte."""
+
 from financial_analyst_agent.rag import chunking as ch
 from financial_analyst_agent.rag import tables as tb
 
@@ -35,9 +36,7 @@ def test_no_chunk_starts_in_the_middle_of_a_table():
     chunks = ch.chunk_text(text, ch.ChunkingConfig(400, 60))
     header = TABLE[0] + ch.CONTINUED
 
-    starts_mid_table = [
-        c for c in chunks if c.split('\n', 1)[0] in rows
-    ]
+    starts_mid_table = [c for c in chunks if c.split('\n', 1)[0] in rows]
     assert starts_mid_table == []
     assert all(len(c) <= 400 for c in chunks)
     assert sum(c.startswith(header) for c in chunks) > 1

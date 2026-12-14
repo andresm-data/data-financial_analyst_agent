@@ -1,12 +1,17 @@
 """Pruebas del prompt estricto del RAG."""
+
 from langchain_core.documents import Document
 
 from financial_analyst_agent.rag import prompt as pr
 
 JPM = Document(
     page_content='Net interest income was $92.6 billion.',
-    metadata={'company': 'JPMorgan Chase', 'fiscal_year': 2024, 'section': 'mdna',
-              'section_title': "Management's Discussion and Analysis"},
+    metadata={
+        'company': 'JPMorgan Chase',
+        'fiscal_year': 2024,
+        'section': 'mdna',
+        'section_title': "Management's Discussion and Analysis",
+    },
 )
 BAC = Document(
     page_content='Deposits decreased.',

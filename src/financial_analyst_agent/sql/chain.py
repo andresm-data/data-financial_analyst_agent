@@ -4,6 +4,7 @@ Solo genera el SQL; no lo ejecuta (eso lo hace la herramienta en `sql/tool.py`).
 
 Uso: `poetry run python -m financial_analyst_agent.sql.chain "pregunta"`.
 """
+
 import re
 import sys
 

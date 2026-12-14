@@ -3,6 +3,7 @@
 `total=False`: cada nodo devuelve solo los campos que escribe, y LangGraph los
 une al estado. Los campos son los de la tabla "Planned state" del diseño.
 """
+
 import operator
 from typing import Annotated, Any, TypedDict
 
@@ -12,9 +13,9 @@ class Source(TypedDict):
 
     company: str
     fiscal_year: int
-    section: str        # sección, con el apartado si lo hay ("MD&A > NET INTEREST INCOME")
-    source_file: str    # archivo de la sección de origen (data/processed/sections/...)
-    label: str          # "Empresa | FYaaaa | Sección", como en la cadena RAG
+    section: str  # sección, con el apartado si lo hay ("MD&A > NET INTEREST INCOME")
+    source_file: str  # archivo de la sección de origen (data/processed/sections/...)
+    label: str  # "Empresa | FYaaaa | Sección", como en la cadena RAG
     text: str
 
 
@@ -22,8 +23,8 @@ class NodeFailure(TypedDict):
     """Fallo de un nodo, con textos fijos que se pueden mostrar al usuario."""
 
     node: str
-    cause: str          # qué falló
-    hint: str           # qué puede hacer el usuario
+    cause: str  # qué falló
+    hint: str  # qué puede hacer el usuario
 
 
 class AgentState(TypedDict, total=False):

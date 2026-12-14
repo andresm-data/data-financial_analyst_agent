@@ -20,6 +20,7 @@ Las preguntas no están en `eval/questions.csv` (se comprueba al empezar).
 Uso: `poetry run python scripts/check_api.py [--log ruta.log] [--keep-running]`
 (sale con código 1 si alguna comprobación falla).
 """
+
 import argparse
 import csv
 import difflib
@@ -44,8 +45,8 @@ from financial_analyst_agent.ingest.download_10k import PROJECT_ROOT
 from financial_analyst_agent.sql import db
 
 BASE_URL = f'http://{HOST}:{PORT}'
-STARTUP_TIMEOUT = 180   # s: carga de embeddings, Chroma y reranker
-ASK_TIMEOUT = 600       # s: el modelo local en CPU puede tardar minutos
+STARTUP_TIMEOUT = 180  # s: carga de embeddings, Chroma y reranker
+ASK_TIMEOUT = 600  # s: el modelo local en CPU puede tardar minutos
 MAX_SIMILARITY = 0.8
 # El servidor mide solo `run_agent`; el cliente suma HTTP, validación y JSON.
 MAX_LATENCY_GAP_MS = 2000
@@ -56,7 +57,7 @@ results: list[tuple[str, bool, str]] = []
 
 def check(name: str, ok: bool, detail: str = '') -> bool:
     results.append((name, ok, detail))
-    print(f"  {'✅' if ok else '❌'} {name}{f' ({detail})' if detail else ''}")
+    print(f'  {"✅" if ok else "❌"} {name}{f" ({detail})" if detail else ""}')
     return ok
 
 
@@ -69,10 +70,15 @@ def check_questions_are_new() -> None:
     with QUESTIONS_CSV.open(encoding='utf-8') as f:
         eval_questions = [row['question'] for row in csv.DictReader(f)]
     for kind, question in EXAMPLE_QUESTIONS.items():
-        ratio, closest = max((difflib.SequenceMatcher(None, normalize(question), normalize(q)).ratio(), q)
-                             for q in eval_questions)
-        check(f'{kind}: not in eval/questions.csv', ratio <= MAX_SIMILARITY,
-              f'max similarity {ratio:.2f} with {closest[:60]!r}')
+        ratio, closest = max(
+            (difflib.SequenceMatcher(None, normalize(question), normalize(q)).ratio(), q)
+            for q in eval_questions
+        )
+        check(
+            f'{kind}: not in eval/questions.csv',
+            ratio <= MAX_SIMILARITY,
+            f'max similarity {ratio:.2f} with {closest[:60]!r}',
+        )
 
 
 def port_in_use(port: int = PORT) -> bool:
@@ -83,9 +89,20 @@ def port_in_use(port: int = PORT) -> bool:
 def start_server(log_path: Path) -> subprocess.Popen:
     log = log_path.open('w', encoding='utf-8')
     return subprocess.Popen(
-        [sys.executable, '-m', 'uvicorn', 'financial_analyst_agent.api:app',
-         '--host', HOST, '--port', str(PORT)],
-        cwd=PROJECT_ROOT, stdout=log, stderr=subprocess.STDOUT, start_new_session=True,
+        [
+            sys.executable,
+            '-m',
+            'uvicorn',
+            'financial_analyst_agent.api:app',
+            '--host',
+            HOST,
+            '--port',
+            str(PORT),
+        ],
+        cwd=PROJECT_ROOT,
+        stdout=log,
+        stderr=subprocess.STDOUT,
+        start_new_session=True,
     )
 
 
@@ -122,7 +139,9 @@ def post_question(client: httpx.Client, question: str) -> tuple[httpx.Response, 
     return response, round((time.perf_counter() - started) * 1000)
 
 
-def validate(kind: str, response: httpx.Response, wall_ms: int, show: bool = True) -> AskResponse | None:
+def validate(
+    kind: str, response: httpx.Response, wall_ms: int, show: bool = True
+) -> AskResponse | None:
     """HTTP 200, esquema `AskResponse` y `latency_ms` coherente con el tiempo real."""
     if show:
         print(f'HTTP {response.status_code}, client time {wall_ms} ms')
@@ -136,8 +155,11 @@ def validate(kind: str, response: httpx.Response, wall_ms: int, show: bool = Tru
         return None
     check(f'{kind}: matches AskResponse', True)
     gap = wall_ms - answer.latency_ms
-    check(f'{kind}: latency_ms consistent with the real time', 0 <= gap <= MAX_LATENCY_GAP_MS,
-          f'latency_ms {answer.latency_ms}, client {wall_ms} ms, gap {gap} ms')
+    check(
+        f'{kind}: latency_ms consistent with the real time',
+        0 <= gap <= MAX_LATENCY_GAP_MS,
+        f'latency_ms {answer.latency_ms}, client {wall_ms} ms, gap {gap} ms',
+    )
     return answer
 
 
@@ -154,8 +176,10 @@ def numbers_in(text: str) -> list[float]:
 def check_text(answer: AskResponse) -> None:
     check('text: route is text', answer.route == 'text', str(answer.route))
     check('text: sources not empty', bool(answer.sources), f'{len(answer.sources)} sources')
-    check('text: every source has company, year and section',
-          all(s.company and s.year and s.section for s in answer.sources))
+    check(
+        'text: every source has company, year and section',
+        all(s.company and s.year and s.section for s in answer.sources),
+    )
     check('text: sql is null', answer.sql is None)
 
 
@@ -174,8 +198,11 @@ def check_numbers(answer: AskResponse) -> None:
     values = [v for row in rows for v in row.values() if isinstance(v, (int, float))]
     in_answer = numbers_in(answer.answer)
     matched = any(abs(v - n) <= max(abs(v) * 0.001, 0.001) for v in values for n in in_answer)
-    check('numbers: answer quotes the value returned by the SQL', matched,
-          f'sql values {values[:3]}, answer numbers {in_answer[:5]}')
+    check(
+        'numbers: answer quotes the value returned by the SQL',
+        matched,
+        f'sql values {values[:3]}, answer numbers {in_answer[:5]}',
+    )
 
 
 def check_advice(answer: AskResponse) -> None:
@@ -189,7 +216,11 @@ def check_negative_cases(client: httpx.Client) -> None:
         ('empty question', dict(json={'question': '   '}), 422),
         ('missing question field', dict(json={}), 422),
         ('question too long', dict(json={'question': 'a' * (MAX_QUESTION_CHARS + 1)}), 422),
-        ('body that is not JSON', dict(content=b'not json', headers={'Content-Type': 'application/json'}), 422),
+        (
+            'body that is not JSON',
+            dict(content=b'not json', headers={'Content-Type': 'application/json'}),
+            422,
+        ),
     ]
     for name, kwargs, expected in cases:
         status = client.post('/ask', **kwargs).status_code
@@ -199,8 +230,11 @@ def check_negative_cases(client: httpx.Client) -> None:
     status = client.get('/health').status_code
     check('GET /health: 200', status == 200, f'HTTP {status}')
     docs = client.get('/docs')
-    check('GET /docs: 200 with Swagger UI', docs.status_code == 200 and 'swagger' in docs.text.lower(),
-          f'HTTP {docs.status_code}')
+    check(
+        'GET /docs: 200 with Swagger UI',
+        docs.status_code == 200 and 'swagger' in docs.text.lower(),
+        f'HTTP {docs.status_code}',
+    )
 
 
 def check_concurrency(client: httpx.Client) -> None:
@@ -209,37 +243,56 @@ def check_concurrency(client: httpx.Client) -> None:
     Con Ollama las llamadas al modelo hacen cola, así que una espera a la otra.
     """
     with ThreadPoolExecutor(max_workers=2) as pool:
-        futures = {kind: pool.submit(post_question, client, EXAMPLE_QUESTIONS[kind])
-                   for kind in ('text', 'numbers')}
+        futures = {
+            kind: pool.submit(post_question, client, EXAMPLE_QUESTIONS[kind])
+            for kind in ('text', 'numbers')
+        }
         time.sleep(1)
         started = time.perf_counter()
         status = client.get('/health', timeout=5).status_code
         elapsed_ms = (time.perf_counter() - started) * 1000
-        check('/health answers while two /ask are running', status == 200 and elapsed_ms < 1000,
-              f'HTTP {status} in {elapsed_ms:.0f} ms')
+        check(
+            '/health answers while two /ask are running',
+            status == 200 and elapsed_ms < 1000,
+            f'HTTP {status} in {elapsed_ms:.0f} ms',
+        )
         results = {kind: future.result() for kind, future in futures.items()}
 
     text = validate('concurrent text', *results['text'], show=False)
     numbers = validate('concurrent numbers', *results['numbers'], show=False)
     if text:
-        check('concurrent text: own answer (route text, Goldman Sachs 2023 sources, no SQL)',
-              text.route == 'text' and text.sql is None and bool(text.sources)
-              and all(s.company == 'Goldman Sachs' and s.year == 2023 for s in text.sources),
-              f'latency {text.latency_ms} ms')
+        check(
+            'concurrent text: own answer (route text, Goldman Sachs 2023 sources, no SQL)',
+            text.route == 'text'
+            and text.sql is None
+            and bool(text.sources)
+            and all(s.company == 'Goldman Sachs' and s.year == 2023 for s in text.sources),
+            f'latency {text.latency_ms} ms',
+        )
     if numbers:
         sql = numbers.sql or ''
-        check('concurrent numbers: own answer (route numbers, SQL for Citigroup 2016, no sources)',
-              numbers.route == 'numbers' and not numbers.sources
-              and "'C'" in sql and '2016' in sql and '14.912' in numbers.answer,
-              f'latency {numbers.latency_ms} ms')
+        check(
+            'concurrent numbers: own answer (route numbers, SQL for Citigroup 2016, no sources)',
+            numbers.route == 'numbers'
+            and not numbers.sources
+            and "'C'" in sql
+            and '2016' in sql
+            and '14.912' in numbers.answer,
+            f'latency {numbers.latency_ms} ms',
+        )
 
 
 # =============================================================================
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument('--log', type=Path, default=Path(tempfile.gettempdir()) / 'check_api_uvicorn.log')
-    parser.add_argument('--keep-running', action='store_true',
-                        help='leave the server running at the end (to try /docs by hand)')
+    parser.add_argument(
+        '--log', type=Path, default=Path(tempfile.gettempdir()) / 'check_api_uvicorn.log'
+    )
+    parser.add_argument(
+        '--keep-running',
+        action='store_true',
+        help='leave the server running at the end (to try /docs by hand)',
+    )
     args = parser.parse_args()
     log_path = args.log
 
@@ -254,13 +307,19 @@ def main() -> int:
         with httpx.Client(base_url=BASE_URL) as client:
             started = time.perf_counter()
             health = wait_for_health(server, client)
-            if not check('/health returns 200', health is not None,
-                         f'after {time.perf_counter() - started:.0f} s'):
+            if not check(
+                '/health returns 200',
+                health is not None,
+                f'after {time.perf_counter() - started:.0f} s',
+            ):
                 return 1
             print(json.dumps(health, indent=2))
 
-            for kind, checker in [('text', check_text), ('numbers', check_numbers),
-                                  ('advice', check_advice)]:
+            for kind, checker in [
+                ('text', check_text),
+                ('numbers', check_numbers),
+                ('advice', check_advice),
+            ]:
                 if answer := ask(client, kind):
                     checker(answer)
 
@@ -274,7 +333,9 @@ def main() -> int:
     if args.keep_running:
         print(f'\nServer left running: {BASE_URL}/docs (pid {server.pid}, log {log_path})')
     else:
-        check(f'server stopped and port {PORT} free', server.poll() is not None and not port_in_use())
+        check(
+            f'server stopped and port {PORT} free', server.poll() is not None and not port_in_use()
+        )
 
     failed = [name for name, ok, _ in results if not ok]
     print(f'\n{len(results) - len(failed)}/{len(results)} checks passed')

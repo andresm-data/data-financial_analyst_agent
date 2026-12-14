@@ -3,6 +3,7 @@
 Si el contexto no tiene la respuesta, el modelo debe decir exactamente
 `NO_ANSWER` ("I do not know") en vez de inventar una cifra.
 """
+
 from langchain_core.documents import Document
 from langchain_core.prompts import ChatPromptTemplate
 
@@ -23,10 +24,12 @@ HUMAN_TEMPLATE = """Context:
 
 Question: {question}"""
 
-RAG_PROMPT = ChatPromptTemplate.from_messages([
-    ('system', SYSTEM_RULES),
-    ('human', HUMAN_TEMPLATE),
-])
+RAG_PROMPT = ChatPromptTemplate.from_messages(
+    [
+        ('system', SYSTEM_RULES),
+        ('human', HUMAN_TEMPLATE),
+    ]
+)
 
 # El modelo copia la frase que sostiene la respuesta y dice de qué chunk sale,
 # para comprobar en código que la cita existe (ver `rag/grounding.py`).
@@ -41,10 +44,12 @@ Rules:
 
 Reply only with a JSON object with the keys "answer", "quote" and "source"."""
 
-GROUNDED_PROMPT = ChatPromptTemplate.from_messages([
-    ('system', GROUNDED_RULES),
-    ('human', HUMAN_TEMPLATE),
-])
+GROUNDED_PROMPT = ChatPromptTemplate.from_messages(
+    [
+        ('system', GROUNDED_RULES),
+        ('human', HUMAN_TEMPLATE),
+    ]
+)
 
 
 # =============================================================================
@@ -57,9 +62,9 @@ def source_label(doc: Document) -> str:
     meta = doc.metadata
     section = meta.get('section_title') or meta.get('section')
     if meta.get('heading'):
-        section = f"{section} > {meta['heading']}"
+        section = f'{section} > {meta["heading"]}'
 
-    return f"{meta.get('company')} | FY{meta.get('fiscal_year')} | {section}"
+    return f'{meta.get("company")} | FY{meta.get("fiscal_year")} | {section}'
 
 
 def format_docs(docs: list[Document]) -> str:

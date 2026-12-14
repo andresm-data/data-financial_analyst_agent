@@ -16,6 +16,7 @@ Los dobles de modelo (`FakeStructuredModel`, `CountingFakeListChatModel`) y la
 fixture `fake_models` reemplazan `get_llm` en los módulos que lo usan. La
 fixture `mocks` cambia directamente lo que llaman los nodos.
 """
+
 import socket
 from dataclasses import dataclass, field
 from types import SimpleNamespace
@@ -33,9 +34,16 @@ from financial_analyst_agent.rag import rerank
 from financial_analyst_agent.sql import chain as sql_chain
 from financial_analyst_agent.sql import tool as sql_tool
 
-DOC = Document(page_content='Storms could disrupt our operations.', metadata={
-    'company': 'Citigroup', 'fiscal_year': 2024, 'section': 'risk_factors',
-    'section_title': 'Risk Factors', 'source_file': 'f.htm'})
+DOC = Document(
+    page_content='Storms could disrupt our operations.',
+    metadata={
+        'company': 'Citigroup',
+        'fiscal_year': 2024,
+        'section': 'risk_factors',
+        'section_title': 'Risk Factors',
+        'source_file': 'f.htm',
+    },
+)
 SQL_OK = {'sql': 'SELECT 1', 'columns': ['x'], 'rows': [{'x': 1.5}], 'error': None, 'attempts': 1}
 ALWAYS = 10**6
 
@@ -116,8 +124,15 @@ def clean_env(monkeypatch):
 
 # Las funciones originales, guardadas al importar: algunas pruebas las sustituyen
 # con monkeypatch y la limpieza final corre antes de que se restauren.
-CACHED = (classifier.get_classifier, answer.answer_llm, sql_tool.sql_chain, sql_tool.repair_chain,
-          tools.text_retriever, rerank.get_reranker, observability.handler_factory)
+CACHED = (
+    classifier.get_classifier,
+    answer.answer_llm,
+    sql_tool.sql_chain,
+    sql_tool.repair_chain,
+    tools.text_retriever,
+    rerank.get_reranker,
+    observability.handler_factory,
+)
 
 
 def clear_caches() -> None:
@@ -159,6 +174,7 @@ class FakeStructuredModel:
             if isinstance(reply, BaseException):
                 raise reply
             return schema.model_validate(reply) if isinstance(reply, dict) else reply
+
         return RunnableLambda(run)
 
     def invoke(self, *args, **kwargs):
@@ -186,8 +202,12 @@ def fake_models(monkeypatch):
     Uso: `models = fake_models([route('text')], answer_replies=['...'])`. Devuelve
     los dobles para contar llamadas (`models.answer.calls`, ...).
     """
-    def install(classifier_replies=(route('text'),), answer_replies=('fake answer',),
-                sql_replies=('SELECT 1',)):
+
+    def install(
+        classifier_replies=(route('text'),),
+        answer_replies=('fake answer',),
+        sql_replies=('SELECT 1',),
+    ):
         models = SimpleNamespace(
             classifier=FakeStructuredModel(classifier_replies),
             answer=CountingFakeListChatModel(responses=list(answer_replies)),
@@ -198,6 +218,7 @@ def fake_models(monkeypatch):
         monkeypatch.setattr(sql_chain, 'get_llm', lambda *a, **k: models.sql)
         clear_caches()
         return models
+
     return install
 
 
@@ -228,9 +249,14 @@ def mocks(monkeypatch):
             'sql': sql or Flaky(SQL_OK),
             'llm': llm or Flaky(AIMessage('Storms could disrupt operations.')),
         }
-        monkeypatch.setattr(classifier, 'get_classifier', lambda: RunnableLambda(lambda m: fakes['classify']()))
-        monkeypatch.setattr(tools, 'text_retriever', lambda: RunnableLambda(lambda q: fakes['retrieve']()))
+        monkeypatch.setattr(
+            classifier, 'get_classifier', lambda: RunnableLambda(lambda m: fakes['classify']())
+        )
+        monkeypatch.setattr(
+            tools, 'text_retriever', lambda: RunnableLambda(lambda q: fakes['retrieve']())
+        )
         monkeypatch.setattr(tools, 'answer_with_sql', fakes['sql'])
         monkeypatch.setattr(answer, 'answer_llm', lambda: RunnableLambda(lambda m: fakes['llm']()))
         return fakes
+
     return install

@@ -16,6 +16,7 @@ excepción a su callback.
 
 Ver docs/observability.md.
 """
+
 import logging
 import os
 from collections.abc import Callable
@@ -105,7 +106,11 @@ def with_tracing(config: dict) -> dict:
             'langfuse_session_id': thread_id,
         }
         _last_trace_id = trace_id
-        return {**config, 'callbacks': [*config.get('callbacks', []), handler], 'metadata': metadata}
+        return {
+            **config,
+            'callbacks': [*config.get('callbacks', []), handler],
+            'metadata': metadata,
+        }
     except Exception as exc:
         logger.warning('Langfuse tracing skipped for this run (%s)', type(exc).__name__)
         return config
@@ -122,6 +127,7 @@ def flush() -> None:
         return
     try:
         from langfuse import get_client
+
         get_client().flush()
     except Exception as exc:
         logger.warning('Langfuse flush failed (%s)', type(exc).__name__)

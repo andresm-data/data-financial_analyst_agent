@@ -1,4 +1,5 @@
 """Descarga los 3 informes 10-K más recientes de cada banco desde SEC EDGAR."""
+
 import logging
 import os
 import sys
@@ -47,11 +48,7 @@ def load_banks() -> list[dict]:
 # =============================================================================
 def to_ascii(text: str) -> str:
     """La SEC responde 403 si el User-Agent tiene caracteres no ASCII."""
-    return (
-        unicodedata.normalize('NFKD', text)
-                   .encode('ascii', 'ignore')
-                   .decode('ascii')
-    )
+    return unicodedata.normalize('NFKD', text).encode('ascii', 'ignore').decode('ascii')
 
 
 # =============================================================================
@@ -73,10 +70,7 @@ def build_session() -> requests.Session:
         sys.exit(f'Falta SEC_USER_AGENT en {ENV_FILE}')
 
     session = requests.Session()
-    session.headers.update({
-        'User-Agent': to_ascii(user_agent),
-        'Accept-Encoding': 'gzip, deflate'
-    })
+    session.headers.update({'User-Agent': to_ascii(user_agent), 'Accept-Encoding': 'gzip, deflate'})
 
     return session
 
@@ -93,13 +87,9 @@ def filings_to_frame(data: dict) -> pd.DataFrame:
     Returns:
         pd.DataFrame: Una fila por informe con esas cinco columnas.
     """
-    columns = [
-        'form', 'accessionNumber', 'primaryDocument', 'filingDate', 'reportDate'
-    ]
+    columns = ['form', 'accessionNumber', 'primaryDocument', 'filingDate', 'reportDate']
 
-    return pd.DataFrame({
-        col: data[col] for col in columns
-    })
+    return pd.DataFrame({col: data[col] for col in columns})
 
 
 # =============================================================================
@@ -138,9 +128,7 @@ def fetch_recent_filings(session: requests.Session, cik: str) -> pd.DataFrame:
         time.sleep(REQUEST_DELAY)
         logger.info('Consultando página adicional %s', page['name'])
 
-        response = session.get(
-            SUBMISSIONS_PAGE_URL.format(name=page['name']), timeout=30
-        )
+        response = session.get(SUBMISSIONS_PAGE_URL.format(name=page['name']), timeout=30)
         response.raise_for_status()
 
         frame = filings_to_frame(response.json())
@@ -177,17 +165,13 @@ def latest_10k(filings: pd.DataFrame, bank: dict) -> pd.DataFrame:
     selected.insert(0, 'ticker', bank['ticker'])
     selected.insert(1, 'name', bank['name'])
     selected.insert(2, 'cik', bank['cik'])
-    selected.insert(
-        3, 'fiscal_year', pd.to_datetime(selected['reportDate']).dt.year
-    )
+    selected.insert(3, 'fiscal_year', pd.to_datetime(selected['reportDate']).dt.year)
 
     return selected
 
 
 # =============================================================================
-def build_document_url(
-    cik: str, accession_number: str, primary_document: str
-) -> str:
+def build_document_url(cik: str, accession_number: str, primary_document: str) -> str:
     """Construye la URL de descarga de un informe en el archivo EDGAR de la SEC.
 
     Args:
@@ -200,9 +184,7 @@ def build_document_url(
             `https://www.sec.gov/Archives/edgar/data/{cik}/{accession}/{document}`.
     """
     return ARCHIVE_URL.format(
-        cik=int(cik),
-        accession=accession_number.replace('-', ''),
-        document=primary_document
+        cik=int(cik), accession=accession_number.replace('-', ''), document=primary_document
     )
 
 
@@ -297,5 +279,5 @@ def run() -> None:
 
 
 # =============================================================================
-if __name__ == "__main__":
+if __name__ == '__main__':
     run()

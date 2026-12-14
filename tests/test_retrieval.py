@@ -1,4 +1,5 @@
 """Pruebas de la búsqueda filtrada (embeddings falsos, sin modelo)."""
+
 import pytest
 from langchain_core.documents import Document
 from langchain_core.embeddings import DeterministicFakeEmbedding
@@ -15,13 +16,16 @@ BANKS = [
 PATTERNS = rt.bank_patterns(BANKS)
 
 
-@pytest.mark.parametrize('question, tickers', [
-    ("What drove JPMorgan Chase's net interest income?", ['JPM']),
-    ('How did bank of america deposits change?', ['BAC']),
-    ('Compare Citi and BofA capital ratios', ['BAC', 'C']),
-    ('What does Morgan Stanley say about wealth management?', ['MS']),
-    ('What risks do banks face?', []),
-])
+@pytest.mark.parametrize(
+    'question, tickers',
+    [
+        ("What drove JPMorgan Chase's net interest income?", ['JPM']),
+        ('How did bank of america deposits change?', ['BAC']),
+        ('Compare Citi and BofA capital ratios', ['BAC', 'C']),
+        ('What does Morgan Stanley say about wealth management?', ['MS']),
+        ('What risks do banks face?', []),
+    ],
+)
 def test_find_tickers(question, tickers):
     assert rt.find_tickers(question, PATTERNS) == tickers
 
@@ -38,16 +42,24 @@ def test_repo_config_has_aliases_for_every_bank():
     patterns = rt.bank_patterns()
 
     assert rt.find_tickers('Goldman, Truist, Citi, BofA, JPMorgan, Morgan Stanley', patterns) == [
-        'BAC', 'C', 'GS', 'JPM', 'MS', 'TFC',
+        'BAC',
+        'C',
+        'GS',
+        'JPM',
+        'MS',
+        'TFC',
     ]
 
 
-@pytest.mark.parametrize('question, years', [
-    ('Net income in 2024?', [2024]),
-    ('Compare FY2023 with 2025', [2023, 2025]),
-    ('Deposits of $20245 million', []),
-    ('No year here', []),
-])
+@pytest.mark.parametrize(
+    'question, years',
+    [
+        ('Net income in 2024?', [2024]),
+        ('Compare FY2023 with 2025', [2023, 2025]),
+        ('Deposits of $20245 million', []),
+        ('No year here', []),
+    ],
+)
 def test_find_years(question, years):
     assert rt.find_years(question) == years
 
@@ -78,16 +90,25 @@ def test_search_only_returns_bank_and_year_from_question(tmp_path):
 
 
 # =============================================================================
-BANKS_GS = [{'ticker': 'GS', 'name': 'Goldman Sachs', 'aliases': ['Goldman']},
-            {'ticker': 'MS', 'name': 'Morgan Stanley', 'aliases': ['MS']}]
+BANKS_GS = [
+    {'ticker': 'GS', 'name': 'Goldman Sachs', 'aliases': ['Goldman']},
+    {'ticker': 'MS', 'name': 'Morgan Stanley', 'aliases': ['MS']},
+]
 
 
 def chunk(chunk_id, text, ticker='GS', year=2025):
-    return Document(page_content=text, metadata={'chunk_id': chunk_id, 'ticker': ticker, 'fiscal_year': year})
+    return Document(
+        page_content=text, metadata={'chunk_id': chunk_id, 'ticker': ticker, 'fiscal_year': year}
+    )
 
 
 def test_tokenize_keeps_numbers_and_drops_stopwords():
-    assert rt.tokenize('What was the CET1 ratio of 13.63% and $1,234?') == ['cet1', 'ratio', '13.63', '1,234']
+    assert rt.tokenize('What was the CET1 ratio of 13.63% and $1,234?') == [
+        'cet1',
+        'ratio',
+        '13.63',
+        '1,234',
+    ]
 
 
 def test_rrf_fuse_rewards_chunks_found_by_both():

@@ -20,6 +20,7 @@ cierre de frase) y ninguna de las dos es una fila de tabla.
 Los .txt de data/processed/sections/ no cambian; la limpieza solo afecta al
 texto que se divide.
 """
+
 import re
 from collections import Counter
 
@@ -67,9 +68,10 @@ def page_number_lines(lines: list[str]) -> set[int]:
         return 1 <= b - a <= MAX_PAGE_STEP
 
     return {
-        i for k, (i, value) in enumerate(numbers)
-        if any(follows(prev, value) for _, prev in numbers[max(0, k - PAGE_NEIGHBORS):k])
-        or any(follows(value, nxt) for _, nxt in numbers[k + 1:k + 1 + PAGE_NEIGHBORS])
+        i
+        for k, (i, value) in enumerate(numbers)
+        if any(follows(prev, value) for _, prev in numbers[max(0, k - PAGE_NEIGHBORS) : k])
+        or any(follows(value, nxt) for _, nxt in numbers[k + 1 : k + 1 + PAGE_NEIGHBORS])
     }
 
 
@@ -90,13 +92,16 @@ def is_company_footer(line: str, company: str) -> bool:
 def running_headers(lines: list[str], company: str, section_title: str) -> set[str]:
     """Títulos de página que se repiten a lo largo de la sección."""
     counts = Counter(
-        line for line in lines
+        line
+        for line in lines
         if len(line) <= MAX_RUNNING_HEADER_CHARS and not re.search(r'\d', line)
     )
 
     return {
-        line for line, n in counts.items()
-        if n >= MIN_RUNNING_HEADER_REPEATS and (
+        line
+        for line, n in counts.items()
+        if n >= MIN_RUNNING_HEADER_REPEATS
+        and (
             normalize(line) in (normalize(section_title), TABLE_OF_CONTENTS)
             or normalize(company) in normalize(line)
         )
@@ -109,10 +114,9 @@ def page_furniture(lines: list[str], company: str, section_title: str) -> set[in
     headers = running_headers(lines, company, section_title)
 
     return page_number_lines(lines) | {
-        i for i, line in enumerate(lines)
-        if FORM_FOOTER.fullmatch(line)
-        or is_company_footer(line, company)
-        or line in headers
+        i
+        for i, line in enumerate(lines)
+        if FORM_FOOTER.fullmatch(line) or is_company_footer(line, company) or line in headers
     }
 
 

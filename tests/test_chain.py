@@ -1,4 +1,5 @@
 """Pruebas de la cadena RAG (retriever y modelo falsos, sin Ollama)."""
+
 from langchain_core.documents import Document
 from langchain_core.embeddings import DeterministicFakeEmbedding
 from langchain_core.language_models import FakeListChatModel
@@ -9,8 +10,13 @@ from financial_analyst_agent.rag import vectorstore as vs
 
 DOC = Document(
     page_content='Net interest income was $92.6 billion.',
-    metadata={'company': 'JPMorgan Chase', 'ticker': 'JPM', 'fiscal_year': 2024,
-              'section': 'mdna', 'section_title': "Management's Discussion and Analysis"},
+    metadata={
+        'company': 'JPMorgan Chase',
+        'ticker': 'JPM',
+        'fiscal_year': 2024,
+        'section': 'mdna',
+        'section_title': "Management's Discussion and Analysis",
+    },
 )
 
 
@@ -39,7 +45,9 @@ def test_chain_returns_answer_and_sources():
 
 
 def test_chain_runs_with_empty_context():
-    chain = ch.build_chain(RunnableLambda(lambda q: []), FakeListChatModel(responses=['I do not know']))
+    chain = ch.build_chain(
+        RunnableLambda(lambda q: []), FakeListChatModel(responses=['I do not know'])
+    )
 
     result = chain.invoke('Anything?')
 
@@ -56,8 +64,15 @@ def test_retriever_filters_by_bank_and_year(tmp_path):
     assert [d.metadata['fiscal_year'] for d in docs] == [2024]
 
 
-BAC = Document(page_content='y', metadata={'company': 'Bank of America', 'fiscal_year': 2023,
-                                           'section': 'risk_factors', 'section_title': 'Risk Factors'})
+BAC = Document(
+    page_content='y',
+    metadata={
+        'company': 'Bank of America',
+        'fiscal_year': 2023,
+        'section': 'risk_factors',
+        'section_title': 'Risk Factors',
+    },
+)
 
 
 def test_citations_remove_duplicates_in_order():
@@ -97,6 +112,8 @@ def test_clean_answer():
 
 
 def test_chain_returns_exact_no_answer():
-    chain = ch.build_chain(RunnableLambda(lambda q: []), FakeListChatModel(responses=['I do not know.']))
+    chain = ch.build_chain(
+        RunnableLambda(lambda q: []), FakeListChatModel(responses=['I do not know.'])
+    )
 
     assert chain.invoke('Anything?')['answer'] == 'I do not know'

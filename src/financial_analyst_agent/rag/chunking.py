@@ -14,6 +14,7 @@ Cada chunk empieza con una línea de contexto (empresa, año, sección y título
 del apartado), para que los embeddings y BM25 sepan, por ejemplo, que una
 tabla es de un segmento y no de toda la firma.
 """
+
 import json
 import logging
 from dataclasses import dataclass
@@ -55,8 +56,14 @@ CONTINUED = ' (continued)'
 
 # Metadatos de la sección que se copian a cada chunk.
 CHUNK_METADATA_KEYS = [
-    'company', 'ticker', 'fiscal_year', 'filing_date',
-    'section', 'section_title', 'source_file', 'section_file',
+    'company',
+    'ticker',
+    'fiscal_year',
+    'filing_date',
+    'section',
+    'section_title',
+    'source_file',
+    'section_file',
 ]
 
 
@@ -155,9 +162,7 @@ def split_table(block: Block, config: ChunkingConfig) -> list[str]:
     header_text = '\n'.join(header)
     budget = max_chars - len(header_text) - 1
     pieces = make_splitter(
-        ChunkingConfig(
-            budget, min(config.chunk_overlap, budget // 2), config.separators
-        )
+        ChunkingConfig(budget, min(config.chunk_overlap, budget // 2), config.separators)
     ).split_text(block.text)
 
     return [pieces[0]] + [f'{header_text}\n{piece}' for piece in pieces[1:]]
@@ -254,7 +259,7 @@ def section_text(section: dict, root: Path = PROJECT_ROOT) -> str:
 # =============================================================================
 def context_line(section: dict, heading: str) -> str:
     """Línea de contexto que se antepone al chunk: empresa, año, sección y apartado."""
-    parts = [section['company'], f"FY{section['fiscal_year']}", section['section_title'], heading]
+    parts = [section['company'], f'FY{section["fiscal_year"]}', section['section_title'], heading]
     return ' | '.join(part for part in parts if part)
 
 
@@ -279,14 +284,17 @@ def chunk_section(
     section = json.loads(metadata_file.read_text(encoding='utf-8'))
     text = section_text(section, root)
     base = {key: section[key] for key in CHUNK_METADATA_KEYS}
-    stem = f"{section['ticker']}_{section['fiscal_year']}_{section['section']}"
+    stem = f'{section["ticker"]}_{section["fiscal_year"]}_{section["section"]}'
     chunks = chunk_text(text, config)
 
     return [
         Document(
             page_content=f'{context_line(section, heading)}\n{chunk}',
             metadata={
-                **base, 'heading': heading, 'chunk_index': i, 'chunk_id': f'{stem}_{i:04d}',
+                **base,
+                'heading': heading,
+                'chunk_index': i,
+                'chunk_id': f'{stem}_{i:04d}',
             },
         )
         for i, (chunk, heading) in enumerate(zip(chunks, chunk_headings(text, chunks)))
@@ -304,10 +312,13 @@ def save_chunks(chunks: list[Document], path: Path | None = None) -> None:
 
     with path.open('w', encoding='utf-8') as f:
         for chunk in chunks:
-            f.write(json.dumps(
-                {'text': chunk.page_content, 'metadata': chunk.metadata},
-                ensure_ascii=False,
-            ) + '\n')
+            f.write(
+                json.dumps(
+                    {'text': chunk.page_content, 'metadata': chunk.metadata},
+                    ensure_ascii=False,
+                )
+                + '\n'
+            )
 
 
 # =============================================================================
@@ -327,8 +338,11 @@ def chunk_counts(chunks: list[Document]) -> pd.DataFrame:
     counts = (
         pd.DataFrame([c.metadata for c in chunks])
         .pivot_table(
-            index=['ticker', 'company'], columns='section',
-            values='chunk_id', aggfunc='count', fill_value=0,
+            index=['ticker', 'company'],
+            columns='section',
+            values='chunk_id',
+            aggfunc='count',
+            fill_value=0,
         )
         .reindex(columns=['risk_factors', 'mdna'], fill_value=0)
     )
@@ -354,15 +368,17 @@ def main() -> None:
     config = load_chunking_config()
     chunks_file = load_index_paths().chunks_file
     chunks = [
-        chunk for metadata_file in metadata_files
-        for chunk in chunk_section(metadata_file, config)
+        chunk for metadata_file in metadata_files for chunk in chunk_section(metadata_file, config)
     ]
     save_chunks(chunks, chunks_file)
 
     logger.info(
         '%d secciones -> %d chunks (chunk_size=%d, chunk_overlap=%d) en %s',
-        len(metadata_files), len(chunks), config.chunk_size,
-        config.chunk_overlap, chunks_file,
+        len(metadata_files),
+        len(chunks),
+        config.chunk_size,
+        config.chunk_overlap,
+        chunks_file,
     )
     print(chunk_counts(chunks).to_string(index=False))
 

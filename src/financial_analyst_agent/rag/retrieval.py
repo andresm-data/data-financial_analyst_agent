@@ -10,6 +10,7 @@ filtro sobre la metadata `ticker` y `fiscal_year` antes de comparar vectores.
 filtrados: encuentra términos exactos como "CET1" o el nombre de un segmento
 que los embeddings de bge-small no distinguen bien en tablas llenas de números.
 """
+
 import re
 from collections import defaultdict
 
@@ -22,7 +23,7 @@ from financial_analyst_agent.ingest.download_10k import load_banks
 # =============================================================================
 K = 5
 CANDIDATES = 30  # chunks que aporta cada búsqueda en la búsqueda híbrida
-RRF_K = 60       # constante habitual de Reciprocal Rank Fusion
+RRF_K = 60  # constante habitual de Reciprocal Rank Fusion
 
 # Palabras (y cifras como 13.63 o 1,234) en minúsculas, sin palabras vacías.
 TOKEN_PATTERN = re.compile(r'[a-z0-9]+(?:[.,][0-9]+)*')
@@ -46,7 +47,9 @@ def bank_patterns(banks: list[dict] | None = None) -> list[tuple[re.Pattern, str
     for bank in banks if banks is not None else load_banks():
         for alias in [bank['name'], *bank.get('aliases', [])]:
             flags = 0 if alias.isupper() else re.IGNORECASE
-            patterns.append((re.compile(rf'(?<!\w){re.escape(alias)}(?!\w)', flags), bank['ticker']))
+            patterns.append(
+                (re.compile(rf'(?<!\w){re.escape(alias)}(?!\w)', flags), bank['ticker'])
+            )
 
     return patterns
 
@@ -135,7 +138,10 @@ def hybrid_search(
     store: Chroma, question: str, k: int = CANDIDATES, banks: list[dict] | None = None
 ) -> list[Document]:
     """Candidatos de la búsqueda vectorial y de BM25, fusionados con RRF."""
-    return rrf_fuse([
-        search(store, question, k=k, banks=banks),
-        bm25_search(store, question, k=k, banks=banks),
-    ], k=k)
+    return rrf_fuse(
+        [
+            search(store, question, k=k, banks=banks),
+            bm25_search(store, question, k=k, banks=banks),
+        ],
+        k=k,
+    )

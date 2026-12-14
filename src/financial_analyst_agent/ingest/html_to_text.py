@@ -1,4 +1,5 @@
 """Convierte los 10-K HTML de data/raw/10k/ a texto limpio en data/processed/text/."""
+
 import logging
 import re
 import warnings
@@ -20,7 +21,18 @@ DROP_TAGS = ['script', 'style', 'ix:header']
 
 # Etiquetas que en el navegador empiezan una línea nueva.
 BLOCK_TAGS = [
-    'p', 'div', 'br', 'tr', 'li', 'table', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6',
+    'p',
+    'div',
+    'br',
+    'tr',
+    'li',
+    'table',
+    'h1',
+    'h2',
+    'h3',
+    'h4',
+    'h5',
+    'h6',
 ]
 CELL_TAGS = ['td', 'th']
 

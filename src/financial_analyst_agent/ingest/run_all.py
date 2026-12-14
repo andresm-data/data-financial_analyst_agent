@@ -9,6 +9,7 @@ Orden:
    en data/processed/finance.duckdb.
 5. manifest: data/processed/manifest.csv con URL y fecha de cada descarga.
 """
+
 import logging
 
 from financial_analyst_agent.ingest import (

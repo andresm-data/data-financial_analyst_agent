@@ -19,6 +19,7 @@ Salida en eval/results/: routing_<run>.csv, routing_<run>_meta.json (modelo,
 temperatura, fecha, commit, precisión y matriz de confusión) y
 routing_<run>_extra_check.csv.
 """
+
 import difflib
 import json
 import re
@@ -44,7 +45,15 @@ from run_classifier_eval import (
 N_QUESTIONS = 40
 TARGET = 34
 MAX_SIMILARITY = 0.8
-RESULT_COLUMNS = ['question', 'expected_route', 'real_route', 'reason', 'correct', 'error', 'seconds']
+RESULT_COLUMNS = [
+    'question',
+    'expected_route',
+    'real_route',
+    'reason',
+    'correct',
+    'error',
+    'seconds',
+]
 
 
 # =============================================================================
@@ -84,8 +93,11 @@ def run(rows: pd.DataFrame) -> pd.DataFrame:
         result = {**row, **run_one(row['question'])}
         result['seconds'] = round(time.perf_counter() - start, 1)
         result['correct'] = result['real_route'] == row['expected_route']
-        print(f"[{'OK ' if result['correct'] else 'BAD'}] {row['id']}: {row['expected_route']} -> "
-              f"{result['real_route']} ({result['seconds']} s)", flush=True)
+        print(
+            f'[{"OK " if result["correct"] else "BAD"}] {row["id"]}: {row["expected_route"]} -> '
+            f'{result["real_route"]} ({result["seconds"]} s)',
+            flush=True,
+        )
         results.append(result)
     return pd.DataFrame(results)
 
@@ -97,8 +109,10 @@ def summarize(results: pd.DataFrame) -> dict:
         'correct': int(results['correct'].sum()),
         'total': len(results),
         'accuracy': round(float(results['correct'].mean()), 4),
-        'by_expected_route': {route: {'correct': int(r['sum']), 'total': int(r['count'])}
-                              for route, r in by_route.iterrows()},
+        'by_expected_route': {
+            route: {'correct': int(r['sum']), 'total': int(r['count'])}
+            for route, r in by_route.iterrows()
+        },
         'confusion_matrix': confusion(results).to_dict(orient='index'),
         'errors': int((results['error'] != '').sum()),
     }
@@ -106,7 +120,7 @@ def summarize(results: pd.DataFrame) -> dict:
 
 # =============================================================================
 def main() -> None:
-    run_name = f"routing_{sys.argv[1] if len(sys.argv) > 1 else 'run1'}"
+    run_name = f'routing_{sys.argv[1] if len(sys.argv) > 1 else "run1"}'
     out_path = RESULTS_DIR / f'{run_name}.csv'
     if out_path.exists():
         sys.exit(f'{out_path.name} already exists; use another run name')
@@ -133,18 +147,27 @@ def main() -> None:
     results = run(questions)
     results[['id', 'type', *RESULT_COLUMNS]].to_csv(out_path, index=False)
     extra = run(pd.DataFrame(EXTRA_QUESTIONS, columns=['id', 'case', 'question', 'expected_route']))
-    extra[['id', 'case', *RESULT_COLUMNS]].to_csv(RESULTS_DIR / f'{run_name}_extra_check.csv', index=False)
+    extra[['id', 'case', *RESULT_COLUMNS]].to_csv(
+        RESULTS_DIR / f'{run_name}_extra_check.csv', index=False
+    )
 
     summary = summarize(results)
-    meta |= {**summary, 'target_reached': summary['correct'] >= TARGET,
-             'extra_check_not_counted': summarize(extra)}
-    (RESULTS_DIR / f'{run_name}_meta.json').write_text(json.dumps(meta, indent=2) + '\n', encoding='utf-8')
+    meta |= {
+        **summary,
+        'target_reached': summary['correct'] >= TARGET,
+        'extra_check_not_counted': summarize(extra),
+    }
+    (RESULTS_DIR / f'{run_name}_meta.json').write_text(
+        json.dumps(meta, indent=2) + '\n', encoding='utf-8'
+    )
 
-    print(f"\nRouting: {summary['correct']}/{summary['total']} ({summary['accuracy']:.1%}), "
-          f"target {TARGET}: {'reached' if meta['target_reached'] else 'NOT reached'}")
+    print(
+        f'\nRouting: {summary["correct"]}/{summary["total"]} ({summary["accuracy"]:.1%}), '
+        f'target {TARGET}: {"reached" if meta["target_reached"] else "NOT reached"}'
+    )
     print(summary['by_expected_route'])
     print(confusion(results))
-    print(f"\nExtra check (not counted): {int(extra['correct'].sum())}/{len(extra)}")
+    print(f'\nExtra check (not counted): {int(extra["correct"].sum())}/{len(extra)}')
     print(confusion(extra))
 
 

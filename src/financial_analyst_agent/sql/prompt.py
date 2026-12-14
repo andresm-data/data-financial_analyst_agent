@@ -7,6 +7,7 @@ Los 4 ejemplos se ejecutaron sobre `finance.duckdb` y devuelven filas. No son
 preguntas de `eval/questions.csv` ni de `eval/control_questions.sql`, para no
 inflar la medición de precisión.
 """
+
 from functools import cache
 from pathlib import Path
 
@@ -107,7 +108,7 @@ def load_metric_names(path: Path = METRICS_FILE) -> dict[str, list[str]]:
 
 def format_metrics(metrics: dict[str, list[str]]) -> str:
     """Una línea por métrica: `- NetIncomeLoss: profit, net income, ...`."""
-    return '\n'.join(f"- {name}: {', '.join(words)}" for name, words in metrics.items())
+    return '\n'.join(f'- {name}: {", ".join(words)}' for name, words in metrics.items())
 
 
 def build_sql_prompt() -> ChatPromptTemplate:
@@ -122,7 +123,8 @@ def build_sql_prompt() -> ChatPromptTemplate:
     messages.append(('human', '{question}'))
 
     return ChatPromptTemplate.from_messages(messages).partial(
-        schema=load_schema(), metrics=format_metrics(load_metric_names()),
+        schema=load_schema(),
+        metrics=format_metrics(load_metric_names()),
     )
 
 

@@ -6,6 +6,7 @@ poder citar después la empresa, el año y la sección de cada fuente.
 El retriever por defecto (`default_retriever`) hace búsqueda híbrida
 (vectores + BM25) con 30 candidatos y los reordena con bge-reranker.
 """
+
 from langchain_chroma import Chroma
 from langchain_core.documents import Document
 from langchain_core.language_models import BaseChatModel
@@ -38,10 +39,14 @@ def get_retriever(
     casos se filtra por el banco y el año que nombra la pregunta.
     """
     if scorer is None:
-        return RunnableLambda(lambda question: search(store, question, k=k), name='chroma_retriever')
+        return RunnableLambda(
+            lambda question: search(store, question, k=k), name='chroma_retriever'
+        )
 
     return RunnableLambda(
-        lambda question: rerank(question, hybrid_search(store, question, k=candidates), scorer, top_n=k),
+        lambda question: rerank(
+            question, hybrid_search(store, question, k=candidates), scorer, top_n=k
+        ),
         name='hybrid_rerank_retriever',
     )
 
@@ -84,12 +89,14 @@ def build_grounded_chain(retriever: Runnable, llm: BaseChatModel) -> Runnable:
         | RunnableLambda(parse_reply)
     )
 
-    return (
-        RunnableParallel(context=retriever, question=RunnablePassthrough())
-        .assign(reply=reply)
-        | RunnableLambda(lambda x: {
-            'question': x['question'], 'context': x['context'], **ground(x['reply'], x['context']),
-        })
+    return RunnableParallel(context=retriever, question=RunnablePassthrough()).assign(
+        reply=reply
+    ) | RunnableLambda(
+        lambda x: {
+            'question': x['question'],
+            'context': x['context'],
+            **ground(x['reply'], x['context']),
+        }
     )
 
 
@@ -140,9 +147,9 @@ def citations(docs: list[Document]) -> list[str]:
 
 def format_answer(result: dict) -> str:
     """Respuesta seguida de la empresa, el año y la sección de cada fuente."""
-    lines = [f"Q: {result['question']}", f"A: {result['answer'].strip()}"]
+    lines = [f'Q: {result["question"]}', f'A: {result["answer"].strip()}']
     if result.get('quote'):
-        lines.append(f"Quote: \"{' '.join(result['quote'].split())}\"")
+        lines.append(f'Quote: "{" ".join(result["quote"].split())}"')
 
     if is_no_answer(result['answer']):
         lines.append('Sources: none (the answer is not in the context)')

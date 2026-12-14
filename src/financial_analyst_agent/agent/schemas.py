@@ -4,6 +4,7 @@
 validar y el grafo la reutilizará en `add_conditional_edges`. Debe coincidir
 con las rutas de `docs/agent_graph.md`.
 """
+
 from typing import Literal, get_args
 
 from pydantic import BaseModel, Field
@@ -21,8 +22,8 @@ class RouteDecision(BaseModel):
             "(risks, causes, explanations). 'numbers': answered from the table of "
             "figures (values, rankings, growth). 'both': needs a figure and also "
             "an explanation from the report. 'out_of_scope': investment advice, "
-            "price predictions, destructive or secret-seeking requests, or topics "
-            "unrelated to the reports."
+            'price predictions, destructive or secret-seeking requests, or topics '
+            'unrelated to the reports.'
         ),
     )
     reason: str = Field(

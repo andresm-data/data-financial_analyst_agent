@@ -3,6 +3,7 @@
 Las cifras financieras cambian con el tiempo (reexpresiones, nuevos 10-K), así
 que cada archivo descargado queda registrado con su URL y su fecha de descarga.
 """
+
 import logging
 from datetime import datetime, timezone
 from pathlib import Path
@@ -42,9 +43,7 @@ def file_timestamp(path: Path) -> str:
 
 
 # =============================================================================
-def downloaded_sources(
-    filings: pd.DataFrame, banks: list[dict]
-) -> list[tuple[Path, str]]:
+def downloaded_sources(filings: pd.DataFrame, banks: list[dict]) -> list[tuple[Path, str]]:
     """Lista (ruta local, URL de origen) de cada archivo descargado.
 
     Args:
@@ -59,10 +58,7 @@ def downloaded_sources(
         (filing_path(r.ticker, r.filingDate, r.primaryDocument), r.url)
         for r in filings.itertuples(index=False)
     ]
-    sources += [
-        (facts_path(bank['ticker']), company_facts_url(bank['cik']))
-        for bank in banks
-    ]
+    sources += [(facts_path(bank['ticker']), company_facts_url(bank['cik'])) for bank in banks]
 
     return sources
 
@@ -75,10 +71,7 @@ def previous_dates(manifest_path: Path) -> dict[tuple[str, str], str]:
 
     old = pd.read_csv(manifest_path, dtype=str)
 
-    return {
-        (r.file, r.source_url): r.downloaded_at
-        for r in old.itertuples(index=False)
-    }
+    return {(r.file, r.source_url): r.downloaded_at for r in old.itertuples(index=False)}
 
 
 # =============================================================================
@@ -130,8 +123,6 @@ def write_manifest(manifest_path: Path = MANIFEST_PATH) -> pd.DataFrame:
 
     manifest_path.parent.mkdir(parents=True, exist_ok=True)
     manifest.to_csv(manifest_path, index=False)
-    logger.info(
-        'Manifiesto guardado en %s (%d archivos)', manifest_path, len(manifest)
-    )
+    logger.info('Manifiesto guardado en %s (%d archivos)', manifest_path, len(manifest))
 
     return manifest

@@ -1,4 +1,5 @@
 """Pruebas del diccionario de nombres de métricas (sin la base de datos)."""
+
 import yaml
 
 from financial_analyst_agent.ingest.download_10k import PACKAGE_DIR

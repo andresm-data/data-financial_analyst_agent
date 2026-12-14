@@ -3,6 +3,7 @@
 La primera ejecución descarga el modelo (~130 MB) a la caché de Hugging Face
 (~/.cache/huggingface por defecto), fuera del repo.
 """
+
 from langchain_huggingface import HuggingFaceEmbeddings
 
 MODEL_NAME = 'BAAI/bge-small-en-v1.5'

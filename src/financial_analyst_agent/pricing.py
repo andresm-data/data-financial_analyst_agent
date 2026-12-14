@@ -7,6 +7,7 @@ cota superior del costo real. Los modelos locales llevan `free: true` y cuestan
 0 (sin contar electricidad ni hardware). Un modelo que no esté en el archivo
 lanza `PricingError`: nunca cuesta 0 en silencio.
 """
+
 from functools import cache
 from pathlib import Path
 
@@ -34,14 +35,18 @@ def model_prices(model: str, path: Path = PRICING_FILE) -> tuple[float, float]:
     """(USD por millón de tokens de entrada, de salida) del modelo; (0, 0) si es gratis."""
     entry = (load_pricing(path).get('models') or {}).get(model)
     if entry is None:
-        raise PricingError(f'Model {model!r} has no price in {path.name}; add it (or mark it free: true)')
+        raise PricingError(
+            f'Model {model!r} has no price in {path.name}; add it (or mark it free: true)'
+        )
     if entry.get('free') is True:
         return 0.0, 0.0
     try:
         return float(entry['input_usd_per_1m']), float(entry['output_usd_per_1m'])
     except (KeyError, TypeError, ValueError) as exc:
-        raise PricingError(f'Model {model!r} in {path.name} needs input_usd_per_1m and '
-                           f'output_usd_per_1m, or free: true') from exc
+        raise PricingError(
+            f'Model {model!r} in {path.name} needs input_usd_per_1m and '
+            f'output_usd_per_1m, or free: true'
+        ) from exc
 
 
 def cost_usd(model: str, input_tokens: int, output_tokens: int, path: Path = PRICING_FILE) -> float:

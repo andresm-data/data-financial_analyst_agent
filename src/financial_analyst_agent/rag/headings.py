@@ -9,6 +9,7 @@ con cada palabra en mayúscula (GS, BAC, MS, Truist). Se descartan los
 encabezados de página (líneas que se repiten muchas veces) y los de columnas
 de tabla (seguidos de una fila con cifras o con nombres de meses).
 """
+
 import re
 from collections import Counter
 
@@ -17,10 +18,10 @@ from financial_analyst_agent.rag.tables import is_row
 # =============================================================================
 MIN_HEADING_CHARS = 4
 MAX_HEADING_CHARS = 80
-MIN_CAPS_HEADING_CHARS = 6   # título de una palabra en mayúsculas ("CORPORATE")
-MIN_PARAGRAPH_CHARS = 60     # línea que sigue a un título de una palabra ("Deposits")
-MAX_REPEATS = 5              # más repeticiones = encabezado de página
-MIN_CAPS_HEADINGS = 3        # títulos en mayúsculas para usarlos como nivel superior
+MIN_CAPS_HEADING_CHARS = 6  # título de una palabra en mayúsculas ("CORPORATE")
+MIN_PARAGRAPH_CHARS = 60  # línea que sigue a un título de una palabra ("Deposits")
+MAX_REPEATS = 5  # más repeticiones = encabezado de página
+MIN_CAPS_HEADINGS = 3  # títulos en mayúsculas para usarlos como nivel superior
 
 SMALL_WORDS = frozenset('a an and at by for from in of on or the to versus vs with'.split())
 WORD = re.compile(r"[A-Za-z][A-Za-z’'.-]*")
@@ -105,7 +106,7 @@ def heading_path(headings: list[tuple[int, str]], offset: int) -> str:
     caps_style = sum(heading.isupper() for _, heading in headings) >= MIN_CAPS_HEADINGS
     caps = [i for i, heading in enumerate(before) if heading.isupper()]
     if caps_style and caps:
-        path = [before[caps[-1]], *before[caps[-1] + 1:][-1:]]
+        path = [before[caps[-1]], *before[caps[-1] + 1 :][-1:]]
     else:
         path = before[-1:]
 

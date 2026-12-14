@@ -17,6 +17,7 @@ su estado y el tipo de error, para poder agrupar los fallos por causa.
 Uso: `poetry run python -m financial_analyst_agent.sql.tool` (5 preguntas de
 prueba, ninguna de `eval/questions.csv`).
 """
+
 import logging
 from functools import cache
 from typing import Any
@@ -38,7 +39,7 @@ from financial_analyst_agent.sql.validator import (
 logger = logging.getLogger(__name__)
 
 MAX_ROWS = MAX_LIMIT  # segunda barrera detrás del LIMIT del validador
-MAX_RETRIES = 2       # reintentos tras el primer intento: 3 intentos en total
+MAX_RETRIES = 2  # reintentos tras el primer intento: 3 intentos en total
 
 TEST_QUESTIONS = [
     "What was Goldman Sachs' net income in fiscal year 2021?",
@@ -74,13 +75,28 @@ def error_type(error: str) -> str:
 
 def log_attempt(question: str, attempt: int, sql: str, error: str | None, n_rows: int = 0) -> None:
     """Un registro por intento; los campos van también en `extra` para filtrarlos."""
-    status = 'ok' if error is None else ('rejected' if error.startswith('UnsafeSQLError') else 'failed')
-    fields = {'question': question, 'attempt': attempt, 'status': status, 'sql': sql,
-              'error_type': error_type(error) if error else None, 'error': error, 'n_rows': n_rows}
+    status = (
+        'ok' if error is None else ('rejected' if error.startswith('UnsafeSQLError') else 'failed')
+    )
+    fields = {
+        'question': question,
+        'attempt': attempt,
+        'status': status,
+        'sql': sql,
+        'error_type': error_type(error) if error else None,
+        'error': error,
+        'n_rows': n_rows,
+    }
     logger.log(
         logging.INFO if error is None else logging.WARNING,
         'text_to_sql attempt=%d status=%s error_type=%s n_rows=%d sql=%r error=%r',
-        attempt, status, fields['error_type'], n_rows, sql, error, extra={'sql_attempt': fields},
+        attempt,
+        status,
+        fields['error_type'],
+        n_rows,
+        sql,
+        error,
+        extra={'sql_attempt': fields},
     )
 
 
@@ -99,8 +115,12 @@ def run_sql(sql: str, connect=db.connect) -> dict[str, Any]:
     except duckdb.Error as exc:
         return error_result(sql, f'{type(exc).__name__}: {exc}')
 
-    return {'sql': sql, 'columns': columns,
-            'rows': [dict(zip(columns, row)) for row in rows], 'error': None}
+    return {
+        'sql': sql,
+        'columns': columns,
+        'rows': [dict(zip(columns, row)) for row in rows],
+        'error': None,
+    }
 
 
 def answer_with_sql(
@@ -142,8 +162,11 @@ def answer_with_sql(
             {'question': question, 'sql': result['sql'], 'error': result['error']},
         )
 
-    return {**result, 'attempts': attempt,
-            'error': f'La consulta falló tras {attempt} intentos. Último error: {result["error"]}'}
+    return {
+        **result,
+        'attempts': attempt,
+        'error': f'La consulta falló tras {attempt} intentos. Último error: {result["error"]}',
+    }
 
 
 @tool
@@ -167,9 +190,9 @@ def main() -> None:
     for i, question in enumerate(TEST_QUESTIONS, 1):
         result = text_to_sql.invoke({'question': question})
         print(f'\n=== {i}. {question}')
-        print(f"SQL:\n{result['sql']}")
-        print(f"Filas: {result['rows']}")
-        print(f"Error: {result['error'] or 'no'}")
+        print(f'SQL:\n{result["sql"]}')
+        print(f'Filas: {result["rows"]}')
+        print(f'Error: {result["error"] or "no"}')
 
 
 # =============================================================================

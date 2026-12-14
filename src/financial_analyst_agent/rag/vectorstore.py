@@ -10,6 +10,7 @@ basta con cambiar la config.
 Es repetible: cada chunk se guarda con su `chunk_id` como ID, solo se
 embeben los chunks nuevos o cambiados y se borran los que ya no existen.
 """
+
 import logging
 import time
 from dataclasses import dataclass
@@ -39,10 +40,10 @@ BATCH_SIZE = 100
 class IndexStats:
     """Resultado de una indexación."""
 
-    added: int      # chunks nuevos o cambiados, embebidos en esta ejecución
+    added: int  # chunks nuevos o cambiados, embebidos en esta ejecución
     unchanged: int  # chunks que ya estaban iguales en la colección
-    deleted: int    # IDs que ya no están en chunks.jsonl
-    total: int      # chunks en la colección al terminar
+    deleted: int  # IDs que ya no están en chunks.jsonl
+    total: int  # chunks en la colección al terminar
 
 
 # =============================================================================
@@ -72,9 +73,7 @@ def get_vectorstore(
 
 
 # =============================================================================
-def index_chunks(
-    store: Chroma, chunks: list[Document], batch_size: int = BATCH_SIZE
-) -> IndexStats:
+def index_chunks(store: Chroma, chunks: list[Document], batch_size: int = BATCH_SIZE) -> IndexStats:
     """Sincroniza la colección con `chunks`, añadiendo en lotes.
 
     Args:
@@ -95,9 +94,7 @@ def index_chunks(
     stored = store.get(include=['documents', 'metadatas'])
     existing = {
         id_: (text, metadata)
-        for id_, text, metadata in zip(
-            stored['ids'], stored['documents'], stored['metadatas']
-        )
+        for id_, text, metadata in zip(stored['ids'], stored['documents'], stored['metadatas'])
     }
 
     stale = sorted(existing.keys() - set(ids))
@@ -105,11 +102,12 @@ def index_chunks(
         store.delete(ids=stale)
 
     pending = [
-        (id_, chunk) for id_, chunk in zip(ids, chunks)
+        (id_, chunk)
+        for id_, chunk in zip(ids, chunks)
         if existing.get(id_) != (chunk.page_content, chunk.metadata)
     ]
     for start in range(0, len(pending), batch_size):
-        batch = pending[start:start + batch_size]
+        batch = pending[start : start + batch_size]
         store.add_documents([chunk for _, chunk in batch], ids=[id_ for id_, _ in batch])
         logger.info('Indexados %d/%d chunks', start + len(batch), len(pending))
 

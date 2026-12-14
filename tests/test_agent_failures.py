@@ -3,6 +3,7 @@
 Cada caso imprime el estado final y la respuesta:
 `poetry run pytest --no-cov -s tests/test_agent_failures.py`
 """
+
 import functools
 import json
 
@@ -47,7 +48,9 @@ def real_sql_tool(generated: Flaky, connect=db.connect):
 
 # =============================================================================
 def test_retrieve_text_fails_on_text_route(mocks, caplog):
-    fakes = mocks('text', retrieve=Flaky(exc=chromadb.errors.InternalError(SECRET), failures=ALWAYS))
+    fakes = mocks(
+        'text', retrieve=Flaky(exc=chromadb.errors.InternalError(SECRET), failures=ALWAYS)
+    )
     state = ask('retrieve_text fails (text)')
     assert state['error'] == [e.failure('retrieve_text', e.INDEX_DOWN)]
     assert state['answer'] == e.failure_answer(state['error'])
@@ -105,16 +108,22 @@ def test_sql_fails_but_text_works_on_both_route(mocks):
 
 
 def test_invented_figure_is_dropped_when_sql_failed(mocks):
-    mocks('both', sql=Flaky(exc=ConnectionError(), failures=ALWAYS),
-          llm=Flaky(AIMessage('Citigroup earned USD 12.7 billion (financials table).')))
+    mocks(
+        'both',
+        sql=Flaky(exc=ConnectionError(), failures=ALWAYS),
+        llm=Flaky(AIMessage('Citigroup earned USD 12.7 billion (financials table).')),
+    )
     answer = ask('query_sql fails and the model invents a figure (both)')['answer']
     assert '12.7' not in answer and 'financials table' not in answer
     assert answer.startswith('I do not know')
 
 
 def test_text_fails_but_sql_works_on_both_route(mocks):
-    mocks('both', retrieve=Flaky(exc=chromadb.errors.InternalError(), failures=ALWAYS),
-          llm=Flaky(AIMessage('The value is 1.5 (financials table).')))
+    mocks(
+        'both',
+        retrieve=Flaky(exc=chromadb.errors.InternalError(), failures=ALWAYS),
+        llm=Flaky(AIMessage('The value is 1.5 (financials table).')),
+    )
     state = ask('retrieve_text fails, query_sql works (both)')
     assert state['answer'].startswith('The value is 1.5')
     assert state['answer'].endswith(e.incomplete_note([e.failure('retrieve_text', e.INDEX_DOWN)]))
@@ -159,6 +168,7 @@ def test_answer_model_fails_keeps_every_error(mocks):
 @pytest.fixture
 def temp_index(mocks, monkeypatch, tmp_path):
     """`text_retriever` real sobre un índice temporal que aún no existe (sin reranker)."""
+
     def open_store():
         return get_vectorstore(tmp_path / 'missing_index', DeterministicFakeEmbedding(size=8))
 
@@ -175,10 +185,19 @@ def temp_index(mocks, monkeypatch, tmp_path):
 
 
 def add_chunk(store) -> None:
-    metadata = {'company': 'Citigroup', 'ticker': 'C', 'fiscal_year': 2024, 'section': 'risk_factors',
-                'section_title': 'Risk Factors', 'source_file': 'f.htm', 'chunk_id': 'C_2024_rf_0000'}
-    store.add_documents([Document('Storms could disrupt our operations.', metadata=metadata)],
-                        ids=['C_2024_rf_0000'])
+    metadata = {
+        'company': 'Citigroup',
+        'ticker': 'C',
+        'fiscal_year': 2024,
+        'section': 'risk_factors',
+        'section_title': 'Risk Factors',
+        'source_file': 'f.htm',
+        'chunk_id': 'C_2024_rf_0000',
+    }
+    store.add_documents(
+        [Document('Storms could disrupt our operations.', metadata=metadata)],
+        ids=['C_2024_rf_0000'],
+    )
 
 
 def test_empty_index_is_reported_and_works_after_indexing(temp_index):

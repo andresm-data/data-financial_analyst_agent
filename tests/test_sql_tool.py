@@ -1,4 +1,5 @@
 """Pruebas de la herramienta text-to-SQL con una base temporal y un modelo falso."""
+
 import csv
 from functools import partial
 
@@ -16,12 +17,14 @@ def connect(tmp_path):
     path = tmp_path / 'tiny.duckdb'
     with duckdb.connect(str(path)) as con:
         con.execute('CREATE TABLE financials (company VARCHAR, value DOUBLE)')
-        con.execute('INSERT INTO financials SELECT \'JPM\', i FROM range(150) t(i)')
+        con.execute("INSERT INTO financials SELECT 'JPM', i FROM range(150) t(i)")
     return partial(db.connect, path)
 
 
 def test_run_sql_returns_rows_with_column_names(connect):
-    result = tool.run_sql('SELECT company, value AS v FROM financials WHERE value < 2 ORDER BY v', connect)
+    result = tool.run_sql(
+        'SELECT company, value AS v FROM financials WHERE value < 2 ORDER BY v', connect
+    )
 
     assert result['error'] is None
     assert result['columns'] == ['company', 'v']
@@ -32,11 +35,14 @@ def test_run_sql_caps_rows(connect):
     assert len(tool.run_sql('SELECT * FROM financials', connect)['rows']) == tool.MAX_ROWS
 
 
-@pytest.mark.parametrize('sql, error', [
-    ('SELECT nope FROM financials', 'BinderException'),
-    ('SELEC 1', 'ParserException'),
-    ('DELETE FROM financials', 'read-only'),
-])
+@pytest.mark.parametrize(
+    'sql, error',
+    [
+        ('SELECT nope FROM financials', 'BinderException'),
+        ('SELEC 1', 'ParserException'),
+        ('DELETE FROM financials', 'read-only'),
+    ],
+)
 def test_run_sql_returns_error_instead_of_rows(connect, sql, error):
     result = tool.run_sql(sql, connect)
 
@@ -45,7 +51,9 @@ def test_run_sql_returns_error_instead_of_rows(connect, sql, error):
 
 
 def test_answer_with_sql_runs_generated_query(connect):
-    chain = build_sql_chain(FakeListChatModel(responses=['```sql\nSELECT count(*) AS n FROM financials\n```']))
+    chain = build_sql_chain(
+        FakeListChatModel(responses=['```sql\nSELECT count(*) AS n FROM financials\n```'])
+    )
 
     result = tool.answer_with_sql('How many rows?', chain, connect)
 

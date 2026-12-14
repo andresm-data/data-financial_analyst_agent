@@ -11,6 +11,7 @@ definida se usa http://localhost:11434.
 Perfiles de API: la clave se lee de la variable que nombra `api_key_env`
 (p. ej. OPENAI_API_KEY en el `.env`, ignorado por git); nunca del YAML.
 """
+
 import logging
 import os
 from functools import cache
@@ -35,7 +36,7 @@ DEFAULT_BASE_URL = 'http://localhost:11434'
 # la duración total. El mayor silencio es la espera del primer token: medido en
 # CPU el 30 Nov, 92 s con el prompt más largo de `answer` y 130 s con 2579
 # tokens (~50 ms por token, unos 205 s estimados para una ventana de 4096).
-READ_TIMEOUT = 300.0    # segundos
+READ_TIMEOUT = 300.0  # segundos
 CONNECT_TIMEOUT = 10.0  # segundos
 
 
@@ -108,8 +109,10 @@ def _build_llm(name: str, json_mode: bool) -> BaseChatModel:
         kwargs['client_kwargs'] = {'timeout': httpx.Timeout(READ_TIMEOUT, connect=CONNECT_TIMEOUT)}
 
     llm = init_chat_model(
-        settings['model'], model_provider=settings['provider'],
-        temperature=settings['temperature'], **kwargs,
+        settings['model'],
+        model_provider=settings['provider'],
+        temperature=settings['temperature'],
+        **kwargs,
     )
     _log_profile_once(name)
     return llm
@@ -118,8 +121,13 @@ def _build_llm(name: str, json_mode: bool) -> BaseChatModel:
 @cache
 def _log_profile_once(name: str) -> None:
     settings = profile_settings(name)
-    logger.info('LLM profile=%s provider=%s model=%s temperature=%s',
-                name, settings['provider'], settings['model'], settings['temperature'])
+    logger.info(
+        'LLM profile=%s provider=%s model=%s temperature=%s',
+        name,
+        settings['provider'],
+        settings['model'],
+        settings['temperature'],
+    )
 
 
 def clear_cache() -> None:

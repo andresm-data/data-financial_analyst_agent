@@ -4,6 +4,7 @@
 ejecutó SQL. Para ver el resumen de cada caso:
 `poetry run pytest --no-cov -s tests/test_agent_approval.py`
 """
+
 import io
 from types import SimpleNamespace
 
@@ -24,8 +25,10 @@ REJECTED = failure('query_sql', NOT_APPROVED)
 
 def show(title: str, result: dict, fakes: dict) -> None:
     calls = {name: fake.calls for name, fake in fakes.items()}
-    print(f"\n=== {title}\nstatus={result.get('status', 'final')} calls={calls}\n"
-          f"{result.get('answer') or result['message']}")
+    print(
+        f'\n=== {title}\nstatus={result.get("status", "final")} calls={calls}\n'
+        f'{result.get("answer") or result["message"]}'
+    )
 
 
 def pause(fakes: dict, question: str = QUESTION) -> str:
@@ -67,9 +70,26 @@ def test_yes_runs_the_sql_once_and_answers(mocks, decision):
     assert state['answer'].startswith('Storms') and not state['error']
 
 
-@pytest.mark.parametrize('decision', [
-    'no', '', ' ', 'y', 'yes!', 'yes please', 'sí', 'ok', 'true', None, True, 1, {}, {'x': 'yes'}, ['yes'],
-])
+@pytest.mark.parametrize(
+    'decision',
+    [
+        'no',
+        '',
+        ' ',
+        'y',
+        'yes!',
+        'yes please',
+        'sí',
+        'ok',
+        'true',
+        None,
+        True,
+        1,
+        {},
+        {'x': 'yes'},
+        ['yes'],
+    ],
+)
 def test_any_other_reply_rejects_and_never_runs_the_sql(mocks, decision):
     fakes = mocks('numbers')
     state = resume_agent(pause(fakes), decision)
@@ -95,7 +115,12 @@ def test_both_route_pauses_after_retrieval_and_does_not_repeat_it(mocks):
     assert build_graph().get_state(run.make_config(thread_id, 10)).next == ('query_sql',)
     state = resume_agent(thread_id, 'yes')
     show('both, yes', state, fakes)
-    assert {name: f.calls for name, f in fakes.items()} == {'classify': 1, 'retrieve': 1, 'sql': 1, 'llm': 1}
+    assert {name: f.calls for name, f in fakes.items()} == {
+        'classify': 1,
+        'retrieve': 1,
+        'sql': 1,
+        'llm': 1,
+    }
     assert len(state['sources']) == 1 and state['rows'] == SQL_OK['rows']
 
 
@@ -109,7 +134,9 @@ def test_both_route_rejected_answers_with_the_text_and_says_so(mocks):
 
 
 def test_both_route_rejected_drops_an_invented_figure(mocks):
-    fakes = mocks('both', llm=Flaky(AIMessage('Truist earned USD 12.7 billion (financials table).')))
+    fakes = mocks(
+        'both', llm=Flaky(AIMessage('Truist earned USD 12.7 billion (financials table).'))
+    )
     state = resume_agent(pause(fakes), 'no')
     assert '12.7' not in state['answer'] and state['answer'].startswith('I do not know')
     assert 'was not approved' in state['answer']
@@ -163,7 +190,9 @@ def test_graph_interrupt_is_not_retried(mocks, monkeypatch):
     assert not is_transient(GraphInterrupt(())) and RETRY_POLICY.retry_on is is_transient
     mocks('numbers')
     checks = []
-    monkeypatch.setattr(tools, 'sql_approved', lambda s: checks.append(1) or approval.sql_approved(s))
+    monkeypatch.setattr(
+        tools, 'sql_approved', lambda s: checks.append(1) or approval.sql_approved(s)
+    )
     result = run_agent(QUESTION, require_sql_approval=True)
     assert result['status'] == NEEDS_APPROVAL and len(checks) == 1
 
@@ -208,7 +237,9 @@ def test_config_must_be_a_boolean(tmp_path):
 
 def test_bad_config_does_not_run_the_sql(mocks, monkeypatch):
     fakes = mocks('numbers')
-    monkeypatch.setattr(run, 'load_require_sql_approval', Flaky(exc=ValueError('bad'), failures=ALWAYS))
+    monkeypatch.setattr(
+        run, 'load_require_sql_approval', Flaky(exc=ValueError('bad'), failures=ALWAYS)
+    )
     assert run_agent(QUESTION)['answer'] == run.UNEXPECTED_MESSAGE
     assert fakes['sql'].calls == 0
 
@@ -223,7 +254,9 @@ def test_node_without_the_state_field_uses_the_config(monkeypatch):
     assert len(asked) == 1 and tool.calls == 0
 
 
-@pytest.mark.parametrize('reply, sql_calls', [('yes\n', 1), ('no\n', 0), ('', 0)])  # '' = sin terminal
+@pytest.mark.parametrize(
+    'reply, sql_calls', [('yes\n', 1), ('no\n', 0), ('', 0)]
+)  # '' = sin terminal
 def test_command_line_asks_for_approval(mocks, monkeypatch, capsys, reply, sql_calls):
     fakes = mocks('numbers')
     monkeypatch.setattr(run, 'load_require_sql_approval', lambda: True)

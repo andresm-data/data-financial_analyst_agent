@@ -1,4 +1,5 @@
 """Pruebas de la API con TestClient: el agente, Chroma y el modelo se sustituyen."""
+
 import pytest
 from fastapi.testclient import TestClient
 from langchain_core.runnables import RunnableLambda
@@ -10,9 +11,20 @@ from financial_analyst_agent.api_models import AskResponse
 from tests.conftest import DOC, route
 
 TEXT_STATE = {
-    'question': 'q', 'route': 'text', 'answer': 'Storms could disrupt operations.', 'sql': None,
-    'sources': [{'company': 'Citigroup', 'fiscal_year': 2024, 'section': 'Risk Factors',
-                 'source_file': 'f.txt', 'label': 'x', 'text': 'Storms could disrupt our operations.'}],
+    'question': 'q',
+    'route': 'text',
+    'answer': 'Storms could disrupt operations.',
+    'sql': None,
+    'sources': [
+        {
+            'company': 'Citigroup',
+            'fiscal_year': 2024,
+            'section': 'Risk Factors',
+            'source_file': 'f.txt',
+            'label': 'x',
+            'text': 'Storms could disrupt our operations.',
+        }
+    ],
 }
 
 
@@ -47,11 +59,13 @@ def test_ask_returns_a_validated_response_without_sql_approval(client, calls):
     assert response.status_code == 200
     body = response.json()
     assert body['route'] == 'text' and body['sql'] is None
-    assert body['sources'] == [{'company': 'Citigroup', 'year': 2024, 'section': 'Risk Factors',
-                                'source_file': 'f.txt'}]
+    assert body['sources'] == [
+        {'company': 'Citigroup', 'year': 2024, 'section': 'Risk Factors', 'source_file': 'f.txt'}
+    ]
     assert isinstance(body['latency_ms'], int) and body['latency_ms'] >= 0
-    assert calls['kwargs'] == [{'question': 'Which risks does Citigroup describe?',
-                                'require_sql_approval': False}]
+    assert calls['kwargs'] == [
+        {'question': 'Which risks does Citigroup describe?', 'require_sql_approval': False}
+    ]
 
 
 def test_expected_agent_failures_are_normal_answers(client, calls):
@@ -61,17 +75,29 @@ def test_expected_agent_failures_are_normal_answers(client, calls):
     assert response.json()['route'] is None and response.json()['sources'] == []
 
 
-@pytest.mark.parametrize('payload', [{'question': ''}, {'question': '   '}, {'question': 'a' * 1001},
-                                     {'question': 5}, {}, {'question': 'Hi', 'extra': 1}])
+@pytest.mark.parametrize(
+    'payload',
+    [
+        {'question': ''},
+        {'question': '   '},
+        {'question': 'a' * 1001},
+        {'question': 5},
+        {},
+        {'question': 'Hi', 'extra': 1},
+    ],
+)
 def test_invalid_requests_get_422_and_do_not_run_the_agent(client, calls, payload):
     assert client.post('/ask', json=payload).status_code == 422
     assert calls['kwargs'] == []
 
 
-@pytest.mark.parametrize('result', [
-    RuntimeError('boom at /home/user/secret/path.py'),
-    {'status': NEEDS_APPROVAL, 'thread_id': 't', 'question': 'q', 'message': 'm'},
-])
+@pytest.mark.parametrize(
+    'result',
+    [
+        RuntimeError('boom at /home/user/secret/path.py'),
+        {'status': NEEDS_APPROVAL, 'thread_id': 't', 'question': 'q', 'message': 'm'},
+    ],
+)
 def test_unexpected_errors_give_a_generic_500(client, calls, result, caplog):
     calls['result'] = result
     response = client.post('/ask', json={'question': 'What were Citigroup deposits in 2019?'})
@@ -116,6 +142,7 @@ def test_a_failed_index_preload_does_not_stop_the_api(calls, monkeypatch):
 
 def test_health_lists_what_is_missing_without_failing(calls, monkeypatch, tmp_path):
     """Clon limpio: sin índice ni DuckDB la API arranca y /health dice qué falta."""
+
     def empty():
         raise RuntimeError('empty index')
 
@@ -171,8 +198,9 @@ def real_agent(fake_models, monkeypatch):
     No se carga Chroma, el reranker ni un modelo de Ollama: el bloqueo de red de
     `conftest.network` haría fallar la prueba si algo lo intentara.
     """
-    models = fake_models([route('text', 'Asks about risks.')],
-                         answer_replies=['Storms could disrupt operations.'])
+    models = fake_models(
+        [route('text', 'Asks about risks.')], answer_replies=['Storms could disrupt operations.']
+    )
     retriever = RunnableLambda(lambda q: [DOC])
     monkeypatch.setattr(api, 'get_llm', lambda: models.answer)
     monkeypatch.setattr(api, 'text_retriever', lambda: retriever)

@@ -1,4 +1,5 @@
 """Pruebas de la colección de Chroma (embeddings falsos, sin red ni modelo)."""
+
 import pytest
 from langchain_core.documents import Document
 from langchain_core.embeddings import DeterministicFakeEmbedding
@@ -39,7 +40,9 @@ def test_index_chunks_adds_in_batches(tmp_path, monkeypatch):
     store = vs.get_vectorstore(tmp_path, FAKE)
     calls = []
     original = store.add_documents
-    monkeypatch.setattr(store, 'add_documents', lambda docs, ids: calls.append(len(ids)) or original(docs, ids=ids))
+    monkeypatch.setattr(
+        store, 'add_documents', lambda docs, ids: calls.append(len(ids)) or original(docs, ids=ids)
+    )
 
     stats = vs.index_chunks(store, make_chunks(250), batch_size=100)
 

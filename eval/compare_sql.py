@@ -155,7 +155,9 @@ def format_expected(expected: dict) -> str:
 
 def load_run(run_name: str) -> tuple[dict, list[dict]]:
     path = RESULTS_DIR / f'{run_name}_raw.jsonl'
-    lines = [json.loads(l) for l in path.read_text(encoding='utf-8').splitlines() if l.strip()]
+    lines = [
+        json.loads(raw) for raw in path.read_text(encoding='utf-8').splitlines() if raw.strip()
+    ]
     return lines[0]['meta'], lines[1:]
 
 

@@ -51,11 +51,11 @@ def test_sql_accuracy_reruns_sql_and_counts_missing_or_failed_sql_as_wrong():
 
 
 def test_negative_difference_is_wrong_with_the_unchanged_comparator():
-    rerun = lambda sql: {
+    rerun = lambda sql: {  # noqa: E731
         'sql': sql,
         'rows': [{'higher': 'MS', 'difference_usd_bn': -8.249}],
         'error': None,
-    }  # noqa: E731
+    }
     assert bc.sql_accuracy([row('31')], EXPECTED, rerun=rerun)[0] == 0
 
 

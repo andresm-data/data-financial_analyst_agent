@@ -204,7 +204,8 @@ def fake_models(monkeypatch):
     """
 
     def install(
-        classifier_replies=(route('text'),),
+        # Evaluated once on purpose: the default RouteDecision is never mutated.
+        classifier_replies=(route('text'),),  # noqa: B008
         answer_replies=('fake answer',),
         sql_replies=('SELECT 1',),
     ):

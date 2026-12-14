@@ -53,5 +53,11 @@ jobs:
           poetry env use "$(command -v python)"
           poetry install --with dev
 
+      - name: Lint with Ruff
+        run: poetry run ruff check .
+
+      - name: Check formatting with Ruff
+        run: poetry run ruff format --check .
+
       - name: Run tests
         run: poetry run pytest

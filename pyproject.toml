@@ -49,6 +49,23 @@ testpaths = ["tests"]
 pythonpath = ["src"]
 addopts = "--cov --cov-report=term-missing"
 
+[tool.ruff]
+target-version = "py314"
+line-length = 100
+src = ["src"]
+extend-exclude = ["data", "eval/results", ".claude"]
+
+[tool.ruff.lint]
+# Modest set for now: pycodestyle errors, Pyflakes, import order and bugbear.
+select = ["E", "F", "I", "B"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["financial_analyst_agent"]
+
+[tool.ruff.format]
+# Most of the code already uses single quotes: keep them to avoid a noisy diff.
+quote-style = "single"
+
 [tool.coverage.run]
 source = ["src/financial_analyst_agent"]
 branch = true

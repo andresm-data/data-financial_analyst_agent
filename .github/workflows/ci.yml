@@ -1,0 +1,57 @@
+# Continuous integration: the same hermetic checks as `poetry run pytest` on a laptop.
+# No secrets, no data/, no Ollama, no model downloads. See docs/testing.md.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  POETRY_VERSION: "2.4.1"
+  PYTHON_VERSION: "3.14"
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      # Nothing real may be called: Ollama points to a closed port and tracing is off.
+      # No OPENAI_API_KEY and no Langfuse keys are set on purpose.
+      OLLAMA_HOST: http://127.0.0.1:1
+      OLLAMA_BASE_URL: http://127.0.0.1:1
+      LANGFUSE_TRACING_ENABLED: "false"
+      POETRY_NO_INTERACTION: "1"
+      POETRY_VIRTUALENVS_IN_PROJECT: "true"
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Install Poetry
+        run: pipx install "poetry==${POETRY_VERSION}"
+
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: poetry
+
+      - name: Check that poetry.lock matches pyproject.toml
+        run: poetry check --lock
+
+      - name: Install dependencies
+        run: |
+          poetry env use "$(command -v python)"
+          poetry install --with dev
+
+      - name: Run tests
+        run: poetry run pytest

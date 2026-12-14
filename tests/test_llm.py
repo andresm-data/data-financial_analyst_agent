@@ -1,6 +1,5 @@
 """Pruebas de `get_llm`: perfiles de models.yaml y tiempo de espera de Ollama."""
 import logging
-
 import socket
 import threading
 

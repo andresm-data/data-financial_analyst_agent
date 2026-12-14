@@ -14,7 +14,7 @@ import argparse
 import json
 import time
 from collections import Counter
-from dataclasses import asdict, dataclass, field
+from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -23,7 +23,12 @@ from langchain_core.runnables import Runnable
 
 from financial_analyst_agent.ingest.download_10k import PACKAGE_DIR, PROJECT_ROOT
 from financial_analyst_agent.llm import get_llm
-from financial_analyst_agent.rag.chain import build_chain, build_grounded_chain, default_retriever, is_no_answer
+from financial_analyst_agent.rag.chain import (
+    build_chain,
+    build_grounded_chain,
+    default_retriever,
+    is_no_answer,
+)
 from financial_analyst_agent.rag.vectorstore import get_vectorstore
 
 # =============================================================================

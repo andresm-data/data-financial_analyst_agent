@@ -19,7 +19,11 @@ from langchain_core.language_models.fake_chat_models import FakeListChatModel
 from financial_analyst_agent.sql import db, tool
 from financial_analyst_agent.sql.chain import build_sql_chain, build_sql_repair_chain
 from financial_analyst_agent.sql.validator import (
-    DIALECT, MAX_LIMIT, SQLValidationError, limit_value, validate_sql,
+    DIALECT,
+    MAX_LIMIT,
+    SQLValidationError,
+    limit_value,
+    validate_sql,
 )
 
 # =============================================================================

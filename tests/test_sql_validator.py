@@ -10,7 +10,11 @@ import sqlglot
 
 from financial_analyst_agent.sql import db, tool
 from financial_analyst_agent.sql.validator import (
-    MAX_LIMIT, InvalidSQLError, SQLValidationError, UnsafeSQLError, validate_sql,
+    MAX_LIMIT,
+    InvalidSQLError,
+    SQLValidationError,
+    UnsafeSQLError,
+    validate_sql,
 )
 
 

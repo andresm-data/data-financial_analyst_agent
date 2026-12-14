@@ -31,7 +31,14 @@ import pandas as pd
 from financial_analyst_agent.agent.classifier import EXAMPLES, get_classifier
 from financial_analyst_agent.llm import model_name, structured_output_method
 from run_classifier_eval import (
-    EXTRA_QUESTIONS, QUESTIONS_CSV, RESULTS_DIR, TEMPERATURE, TYPE_TO_ROUTE, confusion, git, run_one,
+    EXTRA_QUESTIONS,
+    QUESTIONS_CSV,
+    RESULTS_DIR,
+    TEMPERATURE,
+    TYPE_TO_ROUTE,
+    confusion,
+    git,
+    run_one,
 )
 
 N_QUESTIONS = 40

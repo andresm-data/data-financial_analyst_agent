@@ -8,7 +8,11 @@ import pytest
 from pydantic import ValidationError
 
 from financial_analyst_agent.api_models import (
-    EXAMPLE_QUESTIONS, MAX_QUESTION_CHARS, AskRequest, AskResponse, Source,
+    EXAMPLE_QUESTIONS,
+    MAX_QUESTION_CHARS,
+    AskRequest,
+    AskResponse,
+    Source,
 )
 
 QUESTIONS_CSV = Path(__file__).resolve().parents[1] / 'eval' / 'questions.csv'

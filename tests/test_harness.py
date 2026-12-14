@@ -9,7 +9,12 @@ from pydantic import ValidationError
 from financial_analyst_agent import llm
 from financial_analyst_agent.agent.schemas import RouteDecision
 from tests.conftest import (
-    OLLAMA_VARS, SECRET_VARS, CountingFakeListChatModel, FakeStructuredModel, NetworkBlockedError, route,
+    OLLAMA_VARS,
+    SECRET_VARS,
+    CountingFakeListChatModel,
+    FakeStructuredModel,
+    NetworkBlockedError,
+    route,
 )
 
 

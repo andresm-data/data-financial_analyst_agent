@@ -15,7 +15,11 @@ from langchain_core.runnables import Runnable, RunnableLambda, RunnableParallel,
 from financial_analyst_agent.llm import get_llm
 from financial_analyst_agent.rag.grounding import ground, parse_reply
 from financial_analyst_agent.rag.prompt import (
-    GROUNDED_PROMPT, NO_ANSWER, RAG_PROMPT, format_docs, source_label,
+    GROUNDED_PROMPT,
+    NO_ANSWER,
+    RAG_PROMPT,
+    format_docs,
+    source_label,
 )
 from financial_analyst_agent.rag.rerank import Scorer, get_reranker, rerank
 from financial_analyst_agent.rag.retrieval import CANDIDATES, K, hybrid_search, search

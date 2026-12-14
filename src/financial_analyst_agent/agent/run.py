@@ -23,7 +23,10 @@ from langgraph.errors import GraphRecursionError
 from langgraph.types import Command
 
 from financial_analyst_agent.agent.approval import (
-    APPROVE, REJECT, is_approved, load_require_sql_approval,
+    APPROVE,
+    REJECT,
+    is_approved,
+    load_require_sql_approval,
 )
 from financial_analyst_agent.agent.graph import build_graph
 from financial_analyst_agent.agent.limits import RECURSION_LIMIT

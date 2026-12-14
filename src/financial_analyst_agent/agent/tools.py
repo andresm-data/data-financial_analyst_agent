@@ -31,7 +31,10 @@ from langchain_core.runnables import Runnable
 
 from financial_analyst_agent.agent.approval import sql_approved
 from financial_analyst_agent.agent.errors import (
-    NOT_APPROVED, EmptyIndexError, failure, failure_from_sql,
+    NOT_APPROVED,
+    EmptyIndexError,
+    failure,
+    failure_from_sql,
 )
 from financial_analyst_agent.agent.state import AgentState, Source
 from financial_analyst_agent.rag.chain import default_retriever

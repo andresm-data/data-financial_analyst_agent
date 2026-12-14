@@ -254,7 +254,11 @@ def git_commit() -> str:
 # =============================================================================
 def error_text(state: dict) -> str:
     """Errores de la ejecución como texto fijo: `nodo: causa; ...` (sin mensajes internos)."""
-    from financial_analyst_agent.agent.run import NEEDS_APPROVAL, RECURSION_MESSAGE, UNEXPECTED_MESSAGE
+    from financial_analyst_agent.agent.run import (
+        NEEDS_APPROVAL,
+        RECURSION_MESSAGE,
+        UNEXPECTED_MESSAGE,
+    )
 
     items = [f"{e['node']}: {e['cause']}" for e in state.get('error') or []]
     if state.get('status') == NEEDS_APPROVAL:

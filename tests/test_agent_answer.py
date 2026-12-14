@@ -3,7 +3,12 @@ import pytest
 from langchain_core.messages import AIMessage
 
 from financial_analyst_agent.agent import answer as a
-from financial_analyst_agent.agent.errors import SQL_FAILED, failure, failure_answer, incomplete_note
+from financial_analyst_agent.agent.errors import (
+    SQL_FAILED,
+    failure,
+    failure_answer,
+    incomplete_note,
+)
 from financial_analyst_agent.rag.prompt import NO_ANSWER, SYSTEM_RULES
 
 SOURCE = {'company': 'Citigroup', 'fiscal_year': 2024, 'section': 'Risk Factors',

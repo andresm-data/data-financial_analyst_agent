@@ -28,7 +28,10 @@ from langchain_core.tools import tool
 from financial_analyst_agent.sql import db
 from financial_analyst_agent.sql.chain import build_sql_chain, build_sql_repair_chain
 from financial_analyst_agent.sql.validator import (
-    MAX_LIMIT, InvalidSQLError, UnsafeSQLError, validate_sql,
+    MAX_LIMIT,
+    InvalidSQLError,
+    UnsafeSQLError,
+    validate_sql,
 )
 
 # =============================================================================

@@ -19,7 +19,10 @@ from langgraph.errors import GraphBubbleUp
 from langgraph.runtime import Runtime
 
 from financial_analyst_agent.agent.limits import (
-    CHROMA_ERRORS, DUCKDB_ERRORS, MAX_ATTEMPTS, is_transient,
+    CHROMA_ERRORS,
+    DUCKDB_ERRORS,
+    MAX_ATTEMPTS,
+    is_transient,
 )
 from financial_analyst_agent.agent.state import AgentState, NodeFailure
 

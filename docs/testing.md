@@ -7,7 +7,7 @@ download, so they give the same result on a laptop and in CI.
 ## Run them
 
 ```bash
-poetry install --with dev        # pytest, pytest-cov and httpx (needed by FastAPI's TestClient)
+poetry install --with dev        # pytest, pytest-cov, httpx (FastAPI's TestClient) and ruff
 poetry run pytest                # whole suite with coverage (same as `make test`)
 poetry run pytest --no-cov -q    # quicker output, no coverage table
 poetry run pytest tests/test_routing.py -k numbers   # one file, or the tests that match a name
@@ -86,3 +86,52 @@ env -u OPENAI_API_KEY OLLAMA_HOST=http://127.0.0.1:1 OLLAMA_BASE_URL=http://127.
 Three tests (`test_classifier.py`, `test_agent_refuse.py`, `test_sql_tool.py`) read the
 versioned `eval/questions.csv`. They only check that the prompt examples are not copies of
 evaluation questions, and they never send those questions to a model.
+
+## Continuous integration
+
+`.github/workflows/ci.yml` runs on every push to `main` and on every pull request. One job
+(`test`, `ubuntu-24.04`, 20-minute timeout) does, in this order:
+
+1. Installs Poetry 2.4.1 with `pipx` and Python 3.14 with `actions/setup-python` (Poetry
+   cache keyed on `poetry.lock`).
+2. `poetry check --lock`: fails if `poetry.lock` is out of date with `pyproject.toml`.
+3. `poetry install --with dev`.
+4. `poetry run ruff check .` (rules `E`, `F`, `I`, `B`; settings in `[tool.ruff]`).
+5. `poetry run ruff format --check .`
+6. `poetry run pytest`
+
+The workflow has read-only permissions (`contents: read`), uses no secrets and only the
+official `actions/checkout` and `actions/setup-python`. `OLLAMA_HOST` and `OLLAMA_BASE_URL`
+point to a closed port and Langfuse tracing is off, so nothing real can be called; the
+network lock in `tests/conftest.py` fails any test that tries. A newer push to the same
+branch cancels the run in progress.
+
+### Reproduce it locally
+
+From a fresh clone (no `data/`, no `.env`), with the same commands in the same order:
+
+```bash
+git clone --branch <branch> <repo> /path/to/clean-clone && cd /path/to/clean-clone
+poetry check --lock
+poetry install --with dev
+export OLLAMA_HOST=http://127.0.0.1:1 OLLAMA_BASE_URL=http://127.0.0.1:1 LANGFUSE_TRACING_ENABLED=false
+env -u OPENAI_API_KEY poetry run ruff check .
+env -u OPENAI_API_KEY poetry run ruff format --check .
+env -u OPENAI_API_KEY poetry run pytest
+```
+
+To fix style before pushing: `poetry run ruff check --fix .` (safe fixes only) and
+`poetry run ruff format .`.
+
+The install is the slow part: `torch` (CPU wheel from the PyTorch index, no CUDA) and its
+friends weigh about 1.6 GB, and `scikit-network` (pulled in by `ragas`) has no wheel for
+Python 3.14, so it is compiled from source. The tests import `torch` through the embeddings
+and the reranker modules, so it cannot be skipped without code changes.
+
+### What CI does not cover
+
+- **Answer quality and real models.** Only fake models run; no Ollama, no OpenAI.
+- **The evaluation scripts** (`eval/`, `rag_eval`, `ragas_eval`) and the manual scripts in
+  `scripts/`: Ruff checks their style, but they are not run.
+- **The real data and index** (`data/`, DuckDB file, Chroma).
+- **The Docker image.** `docker compose build` is not run in CI.

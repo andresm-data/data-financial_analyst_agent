@@ -16,6 +16,7 @@ pausarlo y reanudarlo (`approval.py`): cada ejecución necesita un `thread_id`.
 `MemorySaver` guarda todo en memoria y se pierde al cerrar el proceso.
 `make_graph()` deja cambiar los nodos por versiones falsas en las pruebas.
 """
+
 from functools import cache
 
 from langgraph.checkpoint.base import BaseCheckpointSaver
@@ -70,14 +71,20 @@ def check_routes(targets: dict[str, str] = ROUTE_TARGETS) -> None:
 
 # =============================================================================
 def make_graph(
-    classify_node=classify, retrieve_node=retrieve_text, sql_node=query_sql, refuse_node=refuse,
-    answer_node=answer, checkpointer: BaseCheckpointSaver | None = None,
+    classify_node=classify,
+    retrieve_node=retrieve_text,
+    sql_node=query_sql,
+    refuse_node=refuse,
+    answer_node=answer,
+    checkpointer: BaseCheckpointSaver | None = None,
 ) -> CompiledStateGraph:
     """Construye y compila el grafo con los nodos dados."""
     check_routes()
     graph = StateGraph(AgentState)
     graph.add_node('classify', guard('classify', classify_node), retry_policy=RETRY_POLICY)
-    graph.add_node('retrieve_text', guard('retrieve_text', retrieve_node), retry_policy=RETRY_POLICY)
+    graph.add_node(
+        'retrieve_text', guard('retrieve_text', retrieve_node), retry_policy=RETRY_POLICY
+    )
     graph.add_node('query_sql', guard('query_sql', sql_node), retry_policy=RETRY_POLICY)
     graph.add_node('refuse', refuse_node)
     graph.add_node('answer', guard('answer', answer_node), retry_policy=RETRY_POLICY)

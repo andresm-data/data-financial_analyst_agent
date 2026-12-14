@@ -8,6 +8,7 @@ Las preguntas de `EXAMPLE_QUESTIONS` son inventadas: aparecen como ejemplos en
 `/docs` y las usa `scripts/check_api.py`. Una prueba comprueba que no coinciden
 con ninguna de `eval/questions.csv`, para no contaminar la evaluación.
 """
+
 from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -27,10 +28,16 @@ EXAMPLE_QUESTIONS: dict[str, str] = {
 
 EXAMPLE_TEXT_RESPONSE: dict[str, Any] = {
     'answer': 'Goldman Sachs says its performance depends on attracting and keeping qualified '
-              'employees ... (Goldman Sachs | FY2023 | Risk Factors)',
+    'employees ... (Goldman Sachs | FY2023 | Risk Factors)',
     'route': 'text',
-    'sources': [{'company': 'Goldman Sachs', 'year': 2023, 'section': 'Risk Factors > Competition',
-                 'source_file': 'data/raw/10k/GS_2024-02-23_gs-20231231.htm'}],
+    'sources': [
+        {
+            'company': 'Goldman Sachs',
+            'year': 2023,
+            'section': 'Risk Factors > Competition',
+            'source_file': 'data/raw/10k/GS_2024-02-23_gs-20231231.htm',
+        }
+    ],
     'sql': None,
     'latency_ms': 9500,
 }
@@ -47,7 +54,8 @@ class AskRequest(BaseModel):
     )
 
     question: str = Field(
-        min_length=1, max_length=MAX_QUESTION_CHARS,
+        min_length=1,
+        max_length=MAX_QUESTION_CHARS,
         description=f'Question in English, 1 to {MAX_QUESTION_CHARS} characters after trimming spaces.',
     )
 
@@ -68,21 +76,35 @@ class AskResponse(BaseModel):
 
     answer: str
     route: Route | None = Field(
-        default=None, description='Route chosen by the classifier; null if the classifier failed.')
-    sources: list[Source] = Field(default_factory=list, description='10-K excerpts used (text routes).')
-    sql: str | None = Field(default=None, description='SQL run on the financials table (numbers routes).')
+        default=None, description='Route chosen by the classifier; null if the classifier failed.'
+    )
+    sources: list[Source] = Field(
+        default_factory=list, description='10-K excerpts used (text routes).'
+    )
+    sql: str | None = Field(
+        default=None, description='SQL run on the financials table (numbers routes).'
+    )
     latency_ms: int = Field(ge=0, description='Time spent running the agent, in milliseconds.')
 
     @classmethod
     def from_agent_state(cls, state: dict[str, Any], latency_ms: int) -> 'AskResponse':
         """Respuesta a partir del estado final de `run_agent`."""
         sources = [
-            Source(company=s['company'], year=s['fiscal_year'], section=s['section'],
-                   source_file=s.get('source_file'))
+            Source(
+                company=s['company'],
+                year=s['fiscal_year'],
+                section=s['section'],
+                source_file=s.get('source_file'),
+            )
             for s in state.get('sources') or []
         ]
-        return cls(answer=state['answer'], route=state.get('route'), sources=sources,
-                   sql=state.get('sql'), latency_ms=latency_ms)
+        return cls(
+            answer=state['answer'],
+            route=state.get('route'),
+            sources=sources,
+            sql=state.get('sql'),
+            latency_ms=latency_ms,
+        )
 
 
 class HealthResponse(BaseModel):
@@ -92,12 +114,16 @@ class HealthResponse(BaseModel):
     graph_loaded: bool
     text_index_loaded: bool = Field(description='Chroma, embeddings and reranker preloaded.')
     database_found: bool = Field(
-        default=False, description='The figures database (data/processed/finance.duckdb) exists.')
+        default=False, description='The figures database (data/processed/finance.duckdb) exists.'
+    )
     missing: list[str] = Field(
         default_factory=list,
-        description='What is missing or failed to load, in plain words; empty when all is ready.')
+        description='What is missing or failed to load, in plain words; empty when all is ready.',
+    )
     profile: str | None = Field(default=None, description='Model profile from config/models.yaml.')
     provider: str | None = None
     model: str | None = None
-    require_sql_approval: bool = Field(description='Always false: the API cannot resume a paused run.')
+    require_sql_approval: bool = Field(
+        description='Always false: the API cannot resume a paused run.'
+    )
     startup_seconds: float | None = None

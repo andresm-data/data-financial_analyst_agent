@@ -42,12 +42,36 @@ requires = ["poetry-core>=2.0.0,<3.0.0"]
 build-backend = "poetry.core.masonry.api"
 
 [dependency-groups]
-dev = ["pytest (>=9.1.1,<10.0.0)", "pytest-cov (>=7.1.0,<8.0.0)", "httpx (>=0.28.1,<0.29.0)"]
+dev = ["pytest (>=9.1.1,<10.0.0)", "pytest-cov (>=7.1.0,<8.0.0)", "httpx (>=0.28.1,<0.29.0)", "ruff (>=0.17.7,<0.18.0)"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["src"]
 addopts = "--cov --cov-report=term-missing"
+
+[tool.ruff]
+target-version = "py314"
+line-length = 100
+src = ["src", "eval", "scripts"]
+extend-exclude = ["data", "eval/results", ".claude"]
+
+[tool.ruff.lint]
+# Modest set for now: pycodestyle errors, Pyflakes, import order and bugbear.
+select = ["E", "F", "I", "B"]
+ignore = [
+    # `ruff format` keeps code within 100 columns. The long lines left are prompts, eval
+    # questions, SQL and docstrings: splitting them would touch prompt text.
+    "E501",
+    # zip() without strict=: choosing strict=True per call is a logic change, not style.
+    "B905",
+]
+
+[tool.ruff.lint.isort]
+known-first-party = ["financial_analyst_agent"]
+
+[tool.ruff.format]
+# Most of the code already uses single quotes: keep them to avoid a noisy diff.
+quote-style = "single"
 
 [tool.coverage.run]
 source = ["src/financial_analyst_agent"]

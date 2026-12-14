@@ -10,11 +10,12 @@ Dos niveles:
 Uso: `poetry run rag_eval` o `poetry run rag_eval --retrieval-only`. Cada
 ejecución se guarda en data/eval/ (ignorada por git) para comparar cambios.
 """
+
 import argparse
 import json
 import time
 from collections import Counter
-from dataclasses import asdict, dataclass, field
+from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -23,7 +24,12 @@ from langchain_core.runnables import Runnable
 
 from financial_analyst_agent.ingest.download_10k import PACKAGE_DIR, PROJECT_ROOT
 from financial_analyst_agent.llm import get_llm
-from financial_analyst_agent.rag.chain import build_chain, build_grounded_chain, default_retriever, is_no_answer
+from financial_analyst_agent.rag.chain import (
+    build_chain,
+    build_grounded_chain,
+    default_retriever,
+    is_no_answer,
+)
 from financial_analyst_agent.rag.vectorstore import get_vectorstore
 
 # =============================================================================
@@ -94,8 +100,13 @@ def evaluate_retrieval(retriever: Runnable, questions: list[EvalQuestion]) -> di
         if not question.expected_chunks:
             continue
         ids = [doc.metadata['chunk_id'] for doc in retriever.invoke(question.text)]
-        rows.append({'question': question.text, 'rank': first_hit_rank(ids, question.expected_chunks),
-                     'retrieved': ids})
+        rows.append(
+            {
+                'question': question.text,
+                'rank': first_hit_rank(ids, question.expected_chunks),
+                'retrieved': ids,
+            }
+        )
 
     return {'summary': retrieval_summary([row['rank'] for row in rows]), 'rows': rows}
 
@@ -106,14 +117,16 @@ def evaluate_answers(chain: Runnable, questions: list[EvalQuestion]) -> dict:
     for question in questions:
         start = time.perf_counter()
         result = chain.invoke(question.text)
-        rows.append({
-            'question': question.text,
-            'answer': result['answer'],
-            'grade': grade_answer(question, result['answer']),
-            'quote': result.get('quote', ''),
-            'sources': [doc.metadata['chunk_id'] for doc in result.get('sources', [])],
-            'seconds': round(time.perf_counter() - start, 1),
-        })
+        rows.append(
+            {
+                'question': question.text,
+                'answer': result['answer'],
+                'grade': grade_answer(question, result['answer']),
+                'quote': result.get('quote', ''),
+                'sources': [doc.metadata['chunk_id'] for doc in result.get('sources', [])],
+                'seconds': round(time.perf_counter() - start, 1),
+            }
+        )
 
     grades = Counter(row['grade'] for row in rows)
     summary = {grade: grades.get(grade, 0) for grade in ('correct', 'missed', 'wrong', 'invented')}
@@ -127,9 +140,9 @@ def print_retrieval(report: dict) -> None:
     """Imprime el puesto del primer acierto de cada pregunta y el resumen."""
     print('\nRecuperación (puesto del primer chunk esperado; - = no llegó)')
     for row in report['rows']:
-        print(f"  {row['rank'] or '-':>2}  {row['question']}")
+        print(f'  {row["rank"] or "-":>2}  {row["question"]}')
     s = report['summary']
-    print(f"  hit@k={s['hit_at_k']:.2f}  MRR={s['mrr']:.2f}  ({s['questions']} preguntas)")
+    print(f'  hit@k={s["hit_at_k"]:.2f}  MRR={s["mrr"]:.2f}  ({s["questions"]} preguntas)')
 
 
 def print_answers(report: dict) -> None:
@@ -137,16 +150,20 @@ def print_answers(report: dict) -> None:
     print('\nRespuestas')
     for row in report['rows']:
         answer = ' '.join(row['answer'].split())[:110]
-        print(f"  {row['grade']:<8} {row['seconds']:>5}s  {row['question']}\n           -> {answer}")
+        print(
+            f'  {row["grade"]:<8} {row["seconds"]:>5}s  {row["question"]}\n           -> {answer}'
+        )
     s = report['summary']
-    print(f"  correct={s['correct']} missed={s['missed']} wrong={s['wrong']} "
-          f"invented={s['invented']}  ({s['questions']} preguntas)")
+    print(
+        f'  correct={s["correct"]} missed={s["missed"]} wrong={s["wrong"]} '
+        f'invented={s["invented"]}  ({s["questions"]} preguntas)'
+    )
 
 
 def save_report(report: dict, results_dir: Path = RESULTS_DIR) -> Path:
     """Guarda el informe en data/eval/ con la fecha y hora (UTC) en el nombre."""
     results_dir.mkdir(parents=True, exist_ok=True)
-    path = results_dir / f"{datetime.now(timezone.utc):%Y%m%dT%H%M%SZ}.json"
+    path = results_dir / f'{datetime.now(timezone.utc):%Y%m%dT%H%M%SZ}.json'
     path.write_text(json.dumps(report, indent=2, ensure_ascii=False), encoding='utf-8')
     return path
 
@@ -169,8 +186,11 @@ def main() -> None:
     print_retrieval(report['retrieval'])
 
     if not args.retrieval_only:
-        chain = (build_chain(retriever, get_llm()) if args.plain
-                 else build_grounded_chain(retriever, get_llm(json_mode=True)))
+        chain = (
+            build_chain(retriever, get_llm())
+            if args.plain
+            else build_grounded_chain(retriever, get_llm(json_mode=True))
+        )
         report['answers'] = evaluate_answers(chain, questions)
         print_answers(report['answers'])
 

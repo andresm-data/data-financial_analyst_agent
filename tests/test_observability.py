@@ -1,4 +1,5 @@
 """Pruebas del tracing opcional con Langfuse (sin red: el handler es falso)."""
+
 import logging
 
 import pytest
@@ -28,6 +29,7 @@ def env(monkeypatch):
         monkeypatch.setenv('LANGFUSE_PUBLIC_KEY', FAKE_PK)
         monkeypatch.setenv('LANGFUSE_SECRET_KEY', FAKE_SK)
         monkeypatch.setattr('langfuse.langchain.CallbackHandler', handler_cls)
+
     return set_keys
 
 
@@ -55,8 +57,11 @@ def test_with_keys_adds_handler_tag_and_session(env, caplog):
     traced = observability.with_tracing(run.make_config('t1', 10))
     handler = traced['callbacks'][0]
     assert isinstance(handler, FakeHandler)
-    assert traced['metadata'] == {'langfuse_trace_name': 'financial-analyst-agent',
-                                  'langfuse_tags': ['llm_profile:local'], 'langfuse_session_id': 't1'}
+    assert traced['metadata'] == {
+        'langfuse_trace_name': 'financial-analyst-agent',
+        'langfuse_tags': ['llm_profile:local'],
+        'langfuse_session_id': 't1',
+    }
     assert traced['recursion_limit'] == 10 and traced['configurable'] == {'thread_id': 't1'}
     trace_id = handler.trace_context['trace_id']
     assert len(trace_id) == 32 and observability.last_trace_id() == trace_id
@@ -70,12 +75,14 @@ def test_trace_id_comes_from_thread_id(env):
     def trace_id(thread_id):
         handler = observability.with_tracing(run.make_config(thread_id, 10))['callbacks'][0]
         return handler.trace_context['trace_id']
+
     assert trace_id('a') == trace_id('a') != trace_id('b')
 
 
 def test_handler_failure_skips_tracing_without_leaking_keys(env, caplog):
     def broken(trace_context=None):
         raise RuntimeError(f'bad keys {FAKE_PK} {FAKE_SK}')
+
     env(broken)
     config = run.make_config('t1', 10)
     assert observability.with_tracing(config) is config
@@ -85,7 +92,9 @@ def test_handler_failure_skips_tracing_without_leaking_keys(env, caplog):
 
 def test_unknown_profile_gives_unknown_tag(env, monkeypatch):
     env()
-    monkeypatch.setattr(observability, 'resolve_profile', lambda: (_ for _ in ()).throw(ValueError()))
+    monkeypatch.setattr(
+        observability, 'resolve_profile', lambda: (_ for _ in ()).throw(ValueError())
+    )
     tags = observability.with_tracing(run.make_config('t1', 10))['metadata']['langfuse_tags']
     assert tags == ['llm_profile:unknown']
 
@@ -96,6 +105,7 @@ def test_flush_errors_are_swallowed(env, monkeypatch, caplog):
     class Client:
         def flush(self):
             raise ConnectionError('down')
+
     monkeypatch.setattr('langfuse.get_client', lambda: Client())
     observability.flush()
     assert 'Langfuse flush failed (ConnectionError)' in caplog.text
@@ -117,7 +127,11 @@ def test_run_and_resume_pass_the_traced_config_to_the_graph(env, monkeypatch, ca
             return type('Snap', (), {'values': {'question': 'q'}, 'interrupts': ('pause',)})()
 
     monkeypatch.setattr(run, 'build_graph', lambda: FakeGraph())
-    result = run.run_agent('q', require_sql_approval=False) if call == 'run' else run.resume_agent('t9', 'yes')
+    result = (
+        run.run_agent('q', require_sql_approval=False)
+        if call == 'run'
+        else run.resume_agent('t9', 'yes')
+    )
     assert result['answer'] == 'ok'
     assert isinstance(seen['callbacks'][0], FakeHandler)
     assert seen['metadata']['langfuse_tags'] == ['llm_profile:local']

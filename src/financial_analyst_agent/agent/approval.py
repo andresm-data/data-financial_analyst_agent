@@ -11,6 +11,7 @@ pierde al reanudar. Si el estado no lo trae, se usa `config/agent.yaml`.
 `interrupt()` pausa lanzando `GraphInterrupt`, que hereda de `Exception`: nadie
 debe capturarla (`errors.guard` la deja pasar).
 """
+
 import yaml
 from langgraph.types import interrupt
 
@@ -40,14 +41,16 @@ def is_approved(decision: object) -> bool:
 
 def approval_message(state: AgentState) -> str:
     """Texto de la pausa. No muestra el SQL, porque todavía no existe."""
-    return '\n'.join([
-        'Approval needed before querying the financials database.',
-        f"Question: {state['question']}",
-        f"Route: {state.get('route')}",
-        'If you approve, the agent will generate and run a read-only SQL query. '
-        'The SQL is generated after approval, so it is not shown here.',
-        f'Reply "{APPROVE}" to approve. Any other reply rejects the query.',
-    ])
+    return '\n'.join(
+        [
+            'Approval needed before querying the financials database.',
+            f'Question: {state["question"]}',
+            f'Route: {state.get("route")}',
+            'If you approve, the agent will generate and run a read-only SQL query. '
+            'The SQL is generated after approval, so it is not shown here.',
+            f'Reply "{APPROVE}" to approve. Any other reply rejects the query.',
+        ]
+    )
 
 
 def sql_approved(state: AgentState) -> bool:

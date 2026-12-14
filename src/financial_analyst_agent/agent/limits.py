@@ -10,6 +10,7 @@ errores 5xx de Ollama. No se reintentan:
 - los errores de SQL y los rechazos `UnsafeSQLError`: `answer_with_sql` no los
   lanza, los devuelve en `error` tras sus propios reintentos.
 """
+
 import chromadb.errors
 import duckdb
 import httpx
@@ -25,8 +26,11 @@ MAX_ATTEMPTS = 2
 # Conexión con Ollama o tiempo de espera. El cliente de Ollama lanza
 # ConnectionError, o los errores de httpx cuando la respuesta va en streaming.
 OLLAMA_ERRORS: tuple[type[Exception], ...] = (
-    ConnectionError, TimeoutError,
-    httpx.TimeoutException, httpx.NetworkError, httpx.RemoteProtocolError,
+    ConnectionError,
+    TimeoutError,
+    httpx.TimeoutException,
+    httpx.NetworkError,
+    httpx.RemoteProtocolError,
 )
 # InternalError es el error de Chroma ante fallos de su base (p. ej. bloqueada).
 CHROMA_ERRORS: tuple[type[Exception], ...] = (chromadb.errors.InternalError,)

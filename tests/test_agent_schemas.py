@@ -1,4 +1,5 @@
 """Pruebas del modelo de ruta del clasificador (sin modelo de lenguaje)."""
+
 import re
 from pathlib import Path
 
@@ -12,7 +13,7 @@ AGENT_GRAPH_DOC = Path(__file__).resolve().parents[1] / 'docs' / 'agent_graph.md
 
 def test_routes_match_the_design_doc():
     text = AGENT_GRAPH_DOC.read_text(encoding='utf-8')
-    line = next(l for l in text.splitlines() if l.startswith('Routes:'))
+    line = next(row for row in text.splitlines() if row.startswith('Routes:'))
     assert tuple(re.findall(r'`([a-z_]+)`', line)) == ROUTES
 
 

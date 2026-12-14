@@ -6,6 +6,7 @@ los resultados con su metadata y comprueba que cada chunk viene del banco y
 del año fiscal esperados y que tiene la metadata completa. Uso:
 `poetry run search_check` (después de `index_chunks`).
 """
+
 from dataclasses import dataclass
 
 from langchain_chroma import Chroma
@@ -32,8 +33,11 @@ class Question:
 QUESTIONS = [
     Question("What drove JPMorgan Chase's net interest income in 2024?", 'JPM', 2024),
     Question('How did Bank of America deposits change in 2023?', 'BAC', 2023),
-    Question('What risks does Goldman Sachs see from its Asset & Wealth Management '
-             'business in 2025?', 'GS', 2025),
+    Question(
+        'What risks does Goldman Sachs see from its Asset & Wealth Management business in 2025?',
+        'GS',
+        2025,
+    ),
 ]
 
 
@@ -41,14 +45,11 @@ QUESTIONS = [
 def problems(doc: Document, question: Question) -> list[str]:
     """Motivos por los que un resultado no es el esperado (vacío si está bien)."""
     meta = doc.metadata
-    found = [
-        f'falta {key}' for key in REQUIRED_METADATA
-        if meta.get(key) in (None, '')
-    ]
+    found = [f'falta {key}' for key in REQUIRED_METADATA if meta.get(key) in (None, '')]
     if meta.get('ticker') != question.ticker:
-        found.append(f"banco {meta.get('ticker')} != {question.ticker}")
+        found.append(f'banco {meta.get("ticker")} != {question.ticker}')
     if meta.get('fiscal_year') != question.fiscal_year:
-        found.append(f"año {meta.get('fiscal_year')} != {question.fiscal_year}")
+        found.append(f'año {meta.get("fiscal_year")} != {question.fiscal_year}')
 
     return found
 
@@ -67,12 +68,12 @@ def check(store: Chroma, questions: list[Question] = QUESTIONS, k: int = K) -> i
             status = 'OK ' if not issues else 'ERR'
             snippet = ' '.join(doc.page_content.split())[:90]
             print(
-                f"  {rank}. {status} {meta.get('company')} | FY{meta.get('fiscal_year')} | "
-                f"{meta.get('section')} | {meta.get('chunk_id')}"
+                f'  {rank}. {status} {meta.get("company")} | FY{meta.get("fiscal_year")} | '
+                f'{meta.get("section")} | {meta.get("chunk_id")}'
             )
             print(f'       {snippet}')
             if issues:
-                print(f"       -> {'; '.join(issues)}")
+                print(f'       -> {"; ".join(issues)}')
 
     total = len(questions) * k
     print(f'\n{total - failures}/{total} resultados del banco y año correctos')

@@ -1,4 +1,5 @@
 """Pruebas del clasificador sin modelo de lenguaje (con un clasificador falso)."""
+
 import csv
 import difflib
 import re
@@ -25,8 +26,10 @@ def eval_questions() -> list[str]:
 
 
 def max_similarity(example: str, questions: list[str]) -> tuple[float, str]:
-    return max((difflib.SequenceMatcher(None, normalize(example), normalize(q)).ratio(), q)
-               for q in questions)
+    return max(
+        (difflib.SequenceMatcher(None, normalize(example), normalize(q)).ratio(), q)
+        for q in questions
+    )
 
 
 class FakeClassifier:
@@ -54,7 +57,7 @@ def test_examples_are_not_in_the_eval_set():
 def test_prompt_lists_every_metric_from_the_yaml_file():
     prompt = clf.build_system_prompt()
     for name, words in load_metric_names().items():
-        assert f"- {name}: {', '.join(words)}" in prompt
+        assert f'- {name}: {", ".join(words)}' in prompt
     assert all(route in prompt for route in ROUTES)
 
 

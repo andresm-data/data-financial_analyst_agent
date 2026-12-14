@@ -1,4 +1,5 @@
 """Pruebas de la evaluación del RAG (sin modelo ni Chroma)."""
+
 import json
 
 import pytest
@@ -27,25 +28,32 @@ def test_first_hit_rank():
 
 def test_retrieval_summary():
     assert ev.retrieval_summary([1, 2, None, None]) == {
-        'questions': 4, 'hit_at_k': 0.5, 'mrr': pytest.approx((1 + 0.5) / 4),
+        'questions': 4,
+        'hit_at_k': 0.5,
+        'mrr': pytest.approx((1 + 0.5) / 4),
     }
     assert ev.retrieval_summary([]) == {'questions': 0, 'hit_at_k': 0.0, 'mrr': 0.0}
 
 
-@pytest.mark.parametrize('question, answer, grade', [
-    (CET1, 'The CET1 ratio was 13.63%.', 'correct'),
-    (CET1, 'I do not know', 'missed'),
-    (CET1, 'The CET1 ratio was 5.8%.', 'wrong'),
-    (CET1, 'It was 13.63%, or 5.8% leverage.', 'wrong'),
-    (APPLE, 'I do not know', 'correct'),
-    (APPLE, 'iPhone revenue was $200 billion.', 'invented'),
-])
+@pytest.mark.parametrize(
+    'question, answer, grade',
+    [
+        (CET1, 'The CET1 ratio was 13.63%.', 'correct'),
+        (CET1, 'I do not know', 'missed'),
+        (CET1, 'The CET1 ratio was 5.8%.', 'wrong'),
+        (CET1, 'It was 13.63%, or 5.8% leverage.', 'wrong'),
+        (APPLE, 'I do not know', 'correct'),
+        (APPLE, 'iPhone revenue was $200 billion.', 'invented'),
+    ],
+)
 def test_grade_answer(question, answer, grade):
     assert ev.grade_answer(question, answer) == grade
 
 
 def test_evaluate_retrieval_skips_unanswerable():
-    retriever = RunnableLambda(lambda q: [Document(page_content='x', metadata={'chunk_id': 'C_0054'})])
+    retriever = RunnableLambda(
+        lambda q: [Document(page_content='x', metadata={'chunk_id': 'C_0054'})]
+    )
 
     report = ev.evaluate_retrieval(retriever, [CET1, APPLE])
 
@@ -59,7 +67,13 @@ def test_evaluate_answers_counts_grades():
 
     report = ev.evaluate_answers(chain, [CET1, APPLE])
 
-    assert report['summary'] == {'correct': 1, 'missed': 0, 'wrong': 0, 'invented': 1, 'questions': 2}
+    assert report['summary'] == {
+        'correct': 1,
+        'missed': 0,
+        'wrong': 0,
+        'invented': 1,
+        'questions': 2,
+    }
 
 
 def test_save_report(tmp_path):

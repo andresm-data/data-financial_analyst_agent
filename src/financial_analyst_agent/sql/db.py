@@ -9,6 +9,7 @@ validador de `sql/validator.py`.
 
 Uso: `poetry run python -m financial_analyst_agent.sql.db` (consulta de prueba).
 """
+
 from pathlib import Path
 
 import duckdb

@@ -22,6 +22,7 @@ Los que no, siguen su índice de referencias cruzadas (ver `BANK_RULES`).
 `{ticker}_{año}_{sección}.txt` junto a un `.json` con sus metadatos, e imprime
 un resumen de todos los reportes.
 """
+
 import json
 import logging
 import re
@@ -87,7 +88,7 @@ BANK_RULES = {
             Span(
                 start=rf'management{APOS}s discussion and analysis',
                 end=rf'management{APOS}s report on internal control over '
-                    r'financial reporting',
+                r'financial reporting',
                 pick='first',
             ),
         ],
@@ -101,19 +102,19 @@ BANK_RULES = {
             Span(
                 start=r'(?-i:RISK FACTORS)',
                 end=r'(?-i:CLIMATE CHANGE AND NET ZERO'
-                    r'|NET ZERO AND SUSTAINABILITY|SUSTAINABILITY)',
+                r'|NET ZERO AND SUSTAINABILITY|SUSTAINABILITY)',
             ),
         ],
         'mdna': [
             Span(
                 start=rf'(?-i:MANAGEMENT{APOS}S DISCUSSION AND ANALYSIS'
-                      r'( OF FINANCIAL CONDITION)?)',
+                r'( OF FINANCIAL CONDITION)?)',
                 end=r'(?-i:CAPITAL RESOURCES)',
             ),
             Span(
                 start=r'(?-i:MANAGING GLOBAL RISK)',
                 end=r'(?-i:SIGNIFICANT ACCOUNTING POLICIES AND'
-                    r'( SIGNIFICANT ESTIMATES)?)',
+                r'( SIGNIFICANT ESTIMATES)?)',
             ),
         ],
     },
@@ -127,7 +128,7 @@ BANK_RULES = {
         'mdna': [
             Span(
                 start=rf'management{APOS}s discussion and analysis of '
-                      r'financial condition and results of operations',
+                r'financial condition and results of operations',
                 end=r'quantitative and qualitative disclosures about risk',
             ),
         ],
@@ -147,7 +148,8 @@ def heading_lines(lines: list[str], pattern: str) -> list[int]:
     regex = re.compile(pattern, re.IGNORECASE)
 
     return [
-        i for i, line in enumerate(lines)
+        i
+        for i, line in enumerate(lines)
         if len(line) <= MAX_HEADING_CHARS and regex.fullmatch(line)
     ]
 
@@ -188,9 +190,7 @@ def locate_span(lines: list[str], span: Span) -> tuple[int, int] | None:
 
 
 # =============================================================================
-def locate_section(
-    lines: list[str], spans: list[Span]
-) -> list[tuple[int, int]] | None:
+def locate_section(lines: list[str], spans: list[Span]) -> list[tuple[int, int]] | None:
     """Ubica todos los tramos de una sección; None si falta alguno."""
     found = [locate_span(lines, span) for span in spans]
 
@@ -224,9 +224,7 @@ def extract_sections(text: str, ticker: str) -> dict[str, dict | None]:
             continue
 
         result[section] = {
-            'text': '\n'.join(
-                '\n'.join(lines[start:end]) for start, end in ranges
-            ) + '\n',
+            'text': '\n'.join('\n'.join(lines[start:end]) for start, end in ranges) + '\n',
             'ranges': ranges,
         }
 
@@ -288,7 +286,7 @@ def save_report_sections(text_file: Path, companies: dict[str, str]) -> list[dic
     SECTIONS_DIR.mkdir(parents=True, exist_ok=True)
 
     for section, title in SECTIONS.items():
-        stem = f"{report['ticker']}_{report['fiscal_year']}_{section}"
+        stem = f'{report["ticker"]}_{report["fiscal_year"]}_{section}'
         txt_path = SECTIONS_DIR / f'{stem}.txt'
         json_path = SECTIONS_DIR / f'{stem}.json'
         data = found[section]
@@ -296,7 +294,9 @@ def save_report_sections(text_file: Path, companies: dict[str, str]) -> list[dic
         if data is not None and len(data['text']) < MIN_SECTION_CHARS:
             logger.warning(
                 '%s en %s tiene %d caracteres; se descarta por corta',
-                title, text_file.name, len(data['text']),
+                title,
+                text_file.name,
+                len(data['text']),
             )
             data = None
 
@@ -342,8 +342,10 @@ def build_summary(rows: list[dict]) -> pd.DataFrame:
     summary = (
         pd.DataFrame(rows)
         .pivot_table(
-            index=['ticker', 'fiscal_year'], columns='section',
-            values='chars', aggfunc='sum',
+            index=['ticker', 'fiscal_year'],
+            columns='section',
+            values='chars',
+            aggfunc='sum',
         )
         .reindex(columns=list(SECTIONS))
         .reset_index()
@@ -371,10 +373,7 @@ def main() -> None:
         raise FileNotFoundError(f'No hay textos de 10-K en {TEXT_DIR}')
 
     companies = {bank['ticker']: bank['name'] for bank in load_banks()}
-    rows = [
-        row for text_file in text_files
-        for row in save_report_sections(text_file, companies)
-    ]
+    rows = [row for text_file in text_files for row in save_report_sections(text_file, companies)]
 
     summary = build_summary(rows)
     summary.to_csv(SECTIONS_DIR / 'summary.csv', index=False)
@@ -387,7 +386,8 @@ def main() -> None:
     else:
         logger.warning(
             '%d de %d reportes sin todas las secciones: %s',
-            len(incomplete), len(summary),
+            len(incomplete),
+            len(summary),
             ', '.join(f'{r.ticker} {r.fiscal_year}' for r in incomplete.itertuples()),
         )
 

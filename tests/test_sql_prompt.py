@@ -1,4 +1,5 @@
 """Pruebas del prompt text-to-SQL (sin el modelo)."""
+
 import csv
 
 import duckdb
@@ -42,9 +43,13 @@ def test_examples_are_not_eval_questions():
 
 # Filas inventadas que cubren los ejemplos del prompt (empresa, métrica, año).
 SYNTHETIC_ROWS = [
-    ('MS', 'Liabilities', 2021), ('GS', 'NetIncomeLoss', 2018), ('C', 'NetIncomeLoss', 2018),
-    ('C', 'Deposits', 2016), ('C', 'Deposits', 2019),
-    ('TFC', 'Liabilities', 2019), ('GS', 'Liabilities', 2019),
+    ('MS', 'Liabilities', 2021),
+    ('GS', 'NetIncomeLoss', 2018),
+    ('C', 'NetIncomeLoss', 2018),
+    ('C', 'Deposits', 2016),
+    ('C', 'Deposits', 2019),
+    ('TFC', 'Liabilities', 2019),
+    ('GS', 'Liabilities', 2019),
 ]
 
 

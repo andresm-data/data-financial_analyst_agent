@@ -1,4 +1,5 @@
 """Pruebas de la verificación de citas y de la cadena con cita (sin Ollama)."""
+
 import json
 
 import pytest
@@ -11,24 +12,42 @@ from financial_analyst_agent.rag import grounding as gr
 
 CITI = Document(
     page_content='Basel III ratios\nCET1 Capital(4)\n13.63 % 13.37 %\nCitigroup’s Supplementary  Leverage ratio was 5.8%.',
-    metadata={'chunk_id': 'C_0054', 'company': 'Citigroup', 'fiscal_year': 2024, 'section': 'mdna',
-              'section_title': "Management's Discussion and Analysis"},
+    metadata={
+        'chunk_id': 'C_0054',
+        'company': 'Citigroup',
+        'fiscal_year': 2024,
+        'section': 'mdna',
+        'section_title': "Management's Discussion and Analysis",
+    },
 )
-OTHER = Document(page_content='Deposits decreased $6.5 billion.',
-                 metadata={'chunk_id': 'BAC_0035', 'company': 'Bank of America', 'fiscal_year': 2023,
-                           'section': 'mdna', 'section_title': "Management's Discussion and Analysis"})
+OTHER = Document(
+    page_content='Deposits decreased $6.5 billion.',
+    metadata={
+        'chunk_id': 'BAC_0035',
+        'company': 'Bank of America',
+        'fiscal_year': 2023,
+        'section': 'mdna',
+        'section_title': "Management's Discussion and Analysis",
+    },
+)
 
 
 def reply(answer, quote, source):
     return {'answer': answer, 'quote': quote, 'source': source}
 
 
-@pytest.mark.parametrize('raw, expected', [
-    ('{"answer": "13.63%", "quote": "CET1 Capital 13.63 %", "source": "1"}', reply('13.63%', 'CET1 Capital 13.63 %', 1)),
-    ('not json', reply('I do not know', '', 0)),
-    ('[1, 2]', reply('I do not know', '', 0)),
-    ('{"answer": "x", "quote": "y", "source": "one"}', reply('x', 'y', 0)),
-])
+@pytest.mark.parametrize(
+    'raw, expected',
+    [
+        (
+            '{"answer": "13.63%", "quote": "CET1 Capital 13.63 %", "source": "1"}',
+            reply('13.63%', 'CET1 Capital 13.63 %', 1),
+        ),
+        ('not json', reply('I do not know', '', 0)),
+        ('[1, 2]', reply('I do not know', '', 0)),
+        ('{"answer": "x", "quote": "y", "source": "one"}', reply('x', 'y', 0)),
+    ],
+)
 def test_parse_reply(raw, expected):
     assert gr.parse_reply(raw) == expected
 
@@ -50,23 +69,34 @@ def test_ground_accepts_quote_from_the_cited_or_another_chunk():
     ok = gr.ground(reply('CET1 was 13.63%.', 'CET1 Capital(4) 13.63 %', 2), [OTHER, CITI])
     wrong_source = gr.ground(reply('CET1 was 13.63%.', 'CET1 Capital(4) 13.63 %', 1), [OTHER, CITI])
 
-    assert ok == {'answer': 'CET1 was 13.63%.', 'quote': 'CET1 Capital(4) 13.63 %', 'sources': [CITI]}
+    assert ok == {
+        'answer': 'CET1 was 13.63%.',
+        'quote': 'CET1 Capital(4) 13.63 %',
+        'sources': [CITI],
+    }
     assert wrong_source['sources'] == [CITI]
 
 
-@pytest.mark.parametrize('bad', [
-    reply('CET1 was 13.63%.', 'CET1 was 13.63% according to Citi', 1),  # cita inventada
-    reply('CET1 was 14.5%.', 'CET1 Capital(4) 13.63 %', 1),             # cifra que no está
-    reply('CET1 was 13.63%.', '', 1),                                    # sin cita
-    reply('I do not know.', 'CET1 Capital(4) 13.63 %', 1),
-])
+@pytest.mark.parametrize(
+    'bad',
+    [
+        reply('CET1 was 13.63%.', 'CET1 was 13.63% according to Citi', 1),  # cita inventada
+        reply('CET1 was 14.5%.', 'CET1 Capital(4) 13.63 %', 1),  # cifra que no está
+        reply('CET1 was 13.63%.', '', 1),  # sin cita
+        reply('I do not know.', 'CET1 Capital(4) 13.63 %', 1),
+    ],
+)
 def test_ground_rejects_unsupported_answers(bad):
     assert gr.ground(bad, [CITI]) == {'answer': 'I do not know', 'quote': '', 'sources': []}
 
 
 def test_grounded_chain_cites_only_the_used_source():
-    raw = json.dumps({'answer': 'CET1 was 13.63%.', 'quote': 'CET1 Capital(4) 13.63 %', 'source': 2})
-    chain = ch.build_grounded_chain(RunnableLambda(lambda q: [OTHER, CITI]), FakeListChatModel(responses=[raw]))
+    raw = json.dumps(
+        {'answer': 'CET1 was 13.63%.', 'quote': 'CET1 Capital(4) 13.63 %', 'source': 2}
+    )
+    chain = ch.build_grounded_chain(
+        RunnableLambda(lambda q: [OTHER, CITI]), FakeListChatModel(responses=[raw])
+    )
 
     result = chain.invoke('Citi CET1 2024?')
     text = ch.format_answer(result)
@@ -79,7 +109,9 @@ def test_grounded_chain_cites_only_the_used_source():
 
 
 def test_grounded_chain_turns_bad_json_into_no_answer():
-    chain = ch.build_grounded_chain(RunnableLambda(lambda q: [CITI]), FakeListChatModel(responses=['oops']))
+    chain = ch.build_grounded_chain(
+        RunnableLambda(lambda q: [CITI]), FakeListChatModel(responses=['oops'])
+    )
 
     result = chain.invoke('q?')
 
@@ -98,9 +130,14 @@ BAC_CHUNK = Document(
         'Deposits\n'
         'Deposits decreased $6.5 billion primarily due to an increase in customer spending.'
     ),
-    metadata={'chunk_id': 'BAC_0035', 'company': 'Bank of America', 'fiscal_year': 2023,
-              'section': 'mdna', 'section_title': "Management's Discussion and Analysis",
-              'heading': 'Liabilities'},
+    metadata={
+        'chunk_id': 'BAC_0035',
+        'company': 'Bank of America',
+        'fiscal_year': 2023,
+        'section': 'mdna',
+        'section_title': "Management's Discussion and Analysis",
+        'heading': 'Liabilities',
+    },
 )
 CITI_CHUNK = Document(
     page_content=(
@@ -120,7 +157,9 @@ def test_quote_line():
 
 
 def test_with_quote_heading_uses_heading_before_the_quote():
-    bac = gr.with_quote_heading(BAC_CHUNK, 'Deposits decreased $6.5 billion primarily due to an increase')
+    bac = gr.with_quote_heading(
+        BAC_CHUNK, 'Deposits decreased $6.5 billion primarily due to an increase'
+    )
     citi = gr.with_quote_heading(CITI_CHUNK, "Citigroup's CET1 Capital ratio was 13.6%")
 
     assert bac.metadata['heading'] == 'Deposits'
@@ -141,6 +180,8 @@ def test_with_quote_heading_fixes_a_chunk_that_spans_sections():
 
 
 def test_ground_cites_the_heading_of_the_quote():
-    result = gr.ground(reply('Deposits decreased $6.5 billion.', 'Deposits decreased $6.5 billion', 1), [BAC_CHUNK])
+    result = gr.ground(
+        reply('Deposits decreased $6.5 billion.', 'Deposits decreased $6.5 billion', 1), [BAC_CHUNK]
+    )
 
     assert result['sources'][0].metadata['heading'] == 'Deposits'

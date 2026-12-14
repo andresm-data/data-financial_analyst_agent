@@ -1,4 +1,5 @@
 """Pruebas de la evaluación de tablas contra el HTML (sin datos descargados)."""
+
 from financial_analyst_agent.rag import table_eval as te
 
 HTML = """
@@ -16,13 +17,15 @@ HTML = """
 </body></html>
 """
 
-TEXT = '\n'.join([
-    'Net income grew. The table below presents net income.',
-    '(Dollars in millions) 2024 2023',
-    'Net income $ 27,132 $ 26,515',
-    'Revenue 101,887 98,581',
-    'Rates may rise.',
-])
+TEXT = '\n'.join(
+    [
+        'Net income grew. The table below presents net income.',
+        '(Dollars in millions) 2024 2023',
+        'Net income $ 27,132 $ 26,515',
+        'Revenue 101,887 98,581',
+        'Rates may rise.',
+    ]
+)
 
 
 def test_data_table_lines_skip_layout_tables():

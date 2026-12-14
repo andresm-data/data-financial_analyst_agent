@@ -14,6 +14,7 @@ Las preguntas NO vienen de `eval/questions.csv` ni se añaden ahí; el script
 comprueba que no se parecen a ninguna. Tres preguntas no bastan para decir qué
 perfil es mejor: la comparación completa es el 8 Dic con las 40 preguntas.
 """
+
 import argparse
 import csv
 import difflib
@@ -31,10 +32,19 @@ MAX_SIMILARITY = 0.8
 
 # (ruta esperada, pregunta). Bancos y años con 10-K (2023-2025) y cifras.
 CASES = [
-    ('text', 'What does Truist say about cybersecurity threats from third-party providers in its 2024 10-K?'),
-    ('numbers', "Give me the stockholders' equity of Goldman Sachs for 2019, in billions of dollars."),
-    ('both', 'How much revenue did Citigroup report for fiscal year 2025, '
-             'and what does its 2025 10-K say explains the change?'),
+    (
+        'text',
+        'What does Truist say about cybersecurity threats from third-party providers in its 2024 10-K?',
+    ),
+    (
+        'numbers',
+        "Give me the stockholders' equity of Goldman Sachs for 2019, in billions of dollars.",
+    ),
+    (
+        'both',
+        'How much revenue did Citigroup report for fiscal year 2025, '
+        'and what does its 2025 10-K say explains the change?',
+    ),
 ]
 
 
@@ -60,20 +70,33 @@ def run_case(expected: str, question: str) -> dict:
     start = time.perf_counter()
     state = run_agent(question, require_sql_approval=False)
     seconds = time.perf_counter() - start
-    sources = [f"{s['company']} | FY{s['fiscal_year']} | {s['section']}" for s in state.get('sources') or []]
+    sources = [
+        f'{s["company"]} | FY{s["fiscal_year"]} | {s["section"]}'
+        for s in state.get('sources') or []
+    ]
 
     print(f'\n=== [{expected}] {question}')
-    print(f"Route: {state.get('route')} (expected {expected}: {'OK' if state.get('route') == expected else 'WRONG'})")
+    print(
+        f'Route: {state.get("route")} (expected {expected}: {"OK" if state.get("route") == expected else "WRONG"})'
+    )
     print('Sources:' if sources else 'Sources: none')
     print(''.join(f'  - {s}\n' for s in dict.fromkeys(sources)), end='')
-    print(f"SQL: {state.get('sql')}")
-    print(f"Rows: {json.dumps(state.get('rows'), default=str)}")
-    print(f"Error: {state.get('error')}")
-    print(f"Answer: {state.get('answer')}")
+    print(f'SQL: {state.get("sql")}')
+    print(f'Rows: {json.dumps(state.get("rows"), default=str)}')
+    print(f'Error: {state.get("error")}')
+    print(f'Answer: {state.get("answer")}')
     print(f'Time: {seconds:.1f} s')
-    return {'expected': expected, 'question': question, 'route': state.get('route'),
-            'sources': sources, 'sql': state.get('sql'), 'rows': state.get('rows'),
-            'answer': state.get('answer'), 'error': state.get('error'), 'seconds': round(seconds, 1)}
+    return {
+        'expected': expected,
+        'question': question,
+        'route': state.get('route'),
+        'sources': sources,
+        'sql': state.get('sql'),
+        'rows': state.get('rows'),
+        'answer': state.get('answer'),
+        'error': state.get('error'),
+        'seconds': round(seconds, 1),
+    }
 
 
 def check_components() -> dict:
@@ -92,18 +115,25 @@ def check_components() -> dict:
 
     try:
         result = get_chain(grounded=True).invoke(CASES[0][1])
-        cited = [f"{d.metadata['company']} | FY{d.metadata['fiscal_year']}" for d in result.get('sources', [])]
+        cited = [
+            f'{d.metadata["company"]} | FY{d.metadata["fiscal_year"]}'
+            for d in result.get('sources', [])
+        ]
         ok = bool(result['context']) and not is_no_answer(result['answer']) and bool(cited)
-        status['rag'] = ('OK' if ok else 'FAIL',
-                         f"{len(result['context'])} chunks, cited={cited}, answer={result['answer'][:120]!r}")
+        status['rag'] = (
+            'OK' if ok else 'FAIL',
+            f'{len(result["context"])} chunks, cited={cited}, answer={result["answer"][:120]!r}',
+        )
     except Exception as exc:
         status['rag'] = ('FAIL', f'{type(exc).__name__}: {exc}')
 
     try:
         result = answer_with_sql(CASES[1][1])
         ok = result['error'] is None and bool(result['rows'])
-        status['sql'] = ('OK' if ok else 'FAIL',
-                         f"sql={' '.join(result['sql'].split())!r}, rows={result['rows']}, error={result['error']}")
+        status['sql'] = (
+            'OK' if ok else 'FAIL',
+            f'sql={" ".join(result["sql"].split())!r}, rows={result["rows"]}, error={result["error"]}',
+        )
     except Exception as exc:
         status['sql'] = ('FAIL', f'{type(exc).__name__}: {exc}')
 
@@ -115,7 +145,9 @@ def check_components() -> dict:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.split('\n')[0])
-    parser.add_argument('--agent-only', action='store_true', help='no probar los componentes por separado')
+    parser.add_argument(
+        '--agent-only', action='store_true', help='no probar los componentes por separado'
+    )
     parser.add_argument('--out', type=Path, help='guardar los resultados en este JSON')
     args = parser.parse_args()
 
@@ -128,15 +160,22 @@ def main() -> None:
         get_llm()  # falla aquí, con un mensaje claro, si el perfil no existe o falta la clave
     except LLMConfigError as exc:
         sys.exit(f'Configuration error: {exc}')
-    print(f"Profile: {settings['name']} ({settings['provider']}, {settings['model']}, "
-          f"temperature {settings['temperature']})")
+    print(
+        f'Profile: {settings["name"]} ({settings["provider"]}, {settings["model"]}, '
+        f'temperature {settings["temperature"]})'
+    )
 
-    results = {'profile': settings['name'], 'model': settings['model'],
-               'cases': [run_case(expected, q) for expected, q in CASES]}
+    results = {
+        'profile': settings['name'],
+        'model': settings['model'],
+        'cases': [run_case(expected, q) for expected, q in CASES],
+    }
     if not args.agent_only:
         results['components'] = check_components()
     if args.out:
-        args.out.write_text(json.dumps(results, ensure_ascii=False, indent=1, default=str), encoding='utf-8')
+        args.out.write_text(
+            json.dumps(results, ensure_ascii=False, indent=1, default=str), encoding='utf-8'
+        )
 
 
 if __name__ == '__main__':

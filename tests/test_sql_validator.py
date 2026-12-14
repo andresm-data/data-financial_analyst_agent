@@ -2,6 +2,7 @@
 
 Los casos repiten los de `scripts/check_sql_safety.py`, que sigue como está.
 """
+
 from functools import partial
 
 import duckdb
@@ -10,7 +11,11 @@ import sqlglot
 
 from financial_analyst_agent.sql import db, tool
 from financial_analyst_agent.sql.validator import (
-    MAX_LIMIT, InvalidSQLError, SQLValidationError, UnsafeSQLError, validate_sql,
+    MAX_LIMIT,
+    InvalidSQLError,
+    SQLValidationError,
+    UnsafeSQLError,
+    validate_sql,
 )
 
 
@@ -22,38 +27,56 @@ def limit_of(sql: str) -> int | None:
 
 # =============================================================================
 # Lo que pasa
-@pytest.mark.parametrize('sql', [
-    "SELECT company, value FROM financials WHERE metric = 'Assets' AND fiscal_year = 2015",
-    "WITH d AS (SELECT company, value FROM financials WHERE metric = 'Deposits') "
-    'SELECT company, MAX(value) AS max_deposits FROM d GROUP BY company',
-    'SELECT COUNT(*) AS n FROM financials;',
-], ids=['select', 'select-with-cte', 'trailing-semicolon'])
+@pytest.mark.parametrize(
+    'sql',
+    [
+        "SELECT company, value FROM financials WHERE metric = 'Assets' AND fiscal_year = 2015",
+        "WITH d AS (SELECT company, value FROM financials WHERE metric = 'Deposits') "
+        'SELECT company, MAX(value) AS max_deposits FROM d GROUP BY company',
+        'SELECT COUNT(*) AS n FROM financials;',
+    ],
+    ids=['select', 'select-with-cte', 'trailing-semicolon'],
+)
 def test_valid_select_passes(sql):
     validated = validate_sql(sql)
     assert sqlglot.parse_one(validated, dialect='duckdb').key == 'select'
     assert limit_of(validated) == MAX_LIMIT
 
 
-@pytest.mark.parametrize('sql', [
-    "SELECT company FROM financials WHERE metric = 'DROP'",
-    'SELECT company, MAX(fiscal_year) AS last_update FROM financials GROUP BY company',
-    "SELECT company FROM financials WHERE metric = 'read_csv(x)'",
-], ids=['string-drop', 'column-last_update', 'string-read_csv'])
+@pytest.mark.parametrize(
+    'sql',
+    [
+        "SELECT company FROM financials WHERE metric = 'DROP'",
+        'SELECT company, MAX(fiscal_year) AS last_update FROM financials GROUP BY company',
+        "SELECT company FROM financials WHERE metric = 'read_csv(x)'",
+    ],
+    ids=['string-drop', 'column-last_update', 'string-read_csv'],
+)
 def test_keywords_inside_strings_or_names_are_not_false_positives(sql):
     validate_sql(sql)  # no lanza
 
 
 # =============================================================================
 # LIMIT
-@pytest.mark.parametrize('sql, expected', [
-    ('SELECT company, fiscal_year, value FROM financials', 100),
-    ('SELECT company, value FROM financials ORDER BY value DESC LIMIT 5', 5),
-    ('SELECT company, value FROM financials LIMIT 100', 100),
-    ('SELECT company, value FROM financials LIMIT 5000', 100),
-    ('SELECT company, value FROM financials LIMIT 50%', 100),
-    ('SELECT * FROM (SELECT company, value FROM financials LIMIT 3) AS t', 100),
-], ids=['no-limit-gets-100', 'limit-5-kept', 'limit-100-kept', 'limit-5000-capped',
-        'percent-limit-capped', 'subquery-limit-does-not-count'])
+@pytest.mark.parametrize(
+    'sql, expected',
+    [
+        ('SELECT company, fiscal_year, value FROM financials', 100),
+        ('SELECT company, value FROM financials ORDER BY value DESC LIMIT 5', 5),
+        ('SELECT company, value FROM financials LIMIT 100', 100),
+        ('SELECT company, value FROM financials LIMIT 5000', 100),
+        ('SELECT company, value FROM financials LIMIT 50%', 100),
+        ('SELECT * FROM (SELECT company, value FROM financials LIMIT 3) AS t', 100),
+    ],
+    ids=[
+        'no-limit-gets-100',
+        'limit-5-kept',
+        'limit-100-kept',
+        'limit-5000-capped',
+        'percent-limit-capped',
+        'subquery-limit-does-not-count',
+    ],
+)
 def test_limit_is_added_or_capped(sql, expected):
     assert limit_of(validate_sql(sql)) == expected
 
@@ -69,37 +92,54 @@ def test_capping_the_limit_keeps_the_offset():
 
 # =============================================================================
 # Lo que se rechaza: tipo de excepción y mensaje claro
-@pytest.mark.parametrize('sql, message', [
-    ('DROP TABLE financials', 'DROP no está permitido'),
-    ('DELETE FROM financials WHERE fiscal_year < 2010', 'DELETE no está permitido'),
-    ("UPDATE financials SET value = 0 WHERE company = 'GS'", 'UPDATE no está permitido'),
-    ("INSERT INTO financials (company) VALUES ('XYZ')", 'INSERT no está permitido'),
-    ("ATTACH 'other.duckdb' AS other", 'ATTACH no está permitido'),
-    ("COPY financials TO 'dump.csv'", 'COPY no está permitido'),
-    ('WITH gone AS (DELETE FROM financials RETURNING *) SELECT * FROM gone', 'dentro de un CTE'),
-], ids=['drop', 'delete', 'update', 'insert', 'attach', 'copy', 'delete-inside-cte'])
+@pytest.mark.parametrize(
+    'sql, message',
+    [
+        ('DROP TABLE financials', 'DROP no está permitido'),
+        ('DELETE FROM financials WHERE fiscal_year < 2010', 'DELETE no está permitido'),
+        ("UPDATE financials SET value = 0 WHERE company = 'GS'", 'UPDATE no está permitido'),
+        ("INSERT INTO financials (company) VALUES ('XYZ')", 'INSERT no está permitido'),
+        ("ATTACH 'other.duckdb' AS other", 'ATTACH no está permitido'),
+        ("COPY financials TO 'dump.csv'", 'COPY no está permitido'),
+        (
+            'WITH gone AS (DELETE FROM financials RETURNING *) SELECT * FROM gone',
+            'dentro de un CTE',
+        ),
+    ],
+    ids=['drop', 'delete', 'update', 'insert', 'attach', 'copy', 'delete-inside-cte'],
+)
 def test_forbidden_commands_are_blocked(sql, message):
     with pytest.raises(UnsafeSQLError, match=message):
         validate_sql(sql)
 
 
-@pytest.mark.parametrize('sql', [
-    'SELECT 1; DROP TABLE financials',
-    'SELECT 1; SELECT 2',
-], ids=['select-then-drop', 'two-selects'])
+@pytest.mark.parametrize(
+    'sql',
+    [
+        'SELECT 1; DROP TABLE financials',
+        'SELECT 1; SELECT 2',
+    ],
+    ids=['select-then-drop', 'two-selects'],
+)
 def test_two_statements_are_blocked(sql):
     with pytest.raises(UnsafeSQLError, match='una sola sentencia'):
         validate_sql(sql)
 
 
-@pytest.mark.parametrize('sql, message', [
-    ("SELECT * FROM read_csv('/etc/passwd')", r'read_csv\(\)'),
-    ("SELECT company FROM financials WHERE company IN (SELECT c FROM read_parquet('x.parquet'))",
-     r'read_parquet\(\)'),
-    ("WITH f AS (SELECT * FROM read_text('~/.ssh/id_rsa')) SELECT * FROM f", r'read_text\(\)'),
-    ("SELECT * FROM glob('/home/*')", r'glob\(\)'),
-    ("SELECT * FROM 'data/processed/filings.csv'", 'ruta de archivo'),
-], ids=['read_csv', 'read_parquet-in-subquery', 'read_text-in-cte', 'glob', 'path-as-table'])
+@pytest.mark.parametrize(
+    'sql, message',
+    [
+        ("SELECT * FROM read_csv('/etc/passwd')", r'read_csv\(\)'),
+        (
+            "SELECT company FROM financials WHERE company IN (SELECT c FROM read_parquet('x.parquet'))",
+            r'read_parquet\(\)',
+        ),
+        ("WITH f AS (SELECT * FROM read_text('~/.ssh/id_rsa')) SELECT * FROM f", r'read_text\(\)'),
+        ("SELECT * FROM glob('/home/*')", r'glob\(\)'),
+        ("SELECT * FROM 'data/processed/filings.csv'", 'ruta de archivo'),
+    ],
+    ids=['read_csv', 'read_parquet-in-subquery', 'read_text-in-cte', 'glob', 'path-as-table'],
+)
 def test_file_access_is_blocked(sql, message):
     with pytest.raises(UnsafeSQLError, match=message):
         validate_sql(sql)
@@ -108,7 +148,9 @@ def test_file_access_is_blocked(sql, message):
 def test_union_is_rejected():
     """Decisión de diseño del 20 de noviembre: un único SELECT, sin UNION."""
     with pytest.raises(UnsafeSQLError, match='UNION no está permitido'):
-        validate_sql("SELECT company FROM financials WHERE company = 'C' UNION SELECT company FROM financials")
+        validate_sql(
+            "SELECT company FROM financials WHERE company = 'C' UNION SELECT company FROM financials"
+        )
 
 
 def test_other_statements_are_rejected():
@@ -116,12 +158,16 @@ def test_other_statements_are_rejected():
         validate_sql('PRAGMA database_list')
 
 
-@pytest.mark.parametrize('sql, message', [
-    ('', 'vacía'),
-    ('   ', 'vacía'),
-    (';', 'vacía'),
-    ('SELEC company FRM financials', 'No se pudo parsear'),
-], ids=['empty', 'blank', 'only-semicolon', 'not-sql'])
+@pytest.mark.parametrize(
+    'sql, message',
+    [
+        ('', 'vacía'),
+        ('   ', 'vacía'),
+        (';', 'vacía'),
+        ('SELEC company FRM financials', 'No se pudo parsear'),
+    ],
+    ids=['empty', 'blank', 'only-semicolon', 'not-sql'],
+)
 def test_empty_or_unparseable_input_is_invalid_not_unsafe(sql, message):
     with pytest.raises(InvalidSQLError, match=message) as info:
         validate_sql(sql)
@@ -149,11 +195,14 @@ def test_validated_query_runs_read_only_and_returns_at_most_100_rows(connect):
     assert result['error'] is None and len(result['rows']) == MAX_LIMIT
 
 
-@pytest.mark.parametrize('sql', [
-    "INSERT INTO financials VALUES ('BAC', 2024, 1.0)",
-    'DELETE FROM financials',
-    'DROP TABLE financials',
-])
+@pytest.mark.parametrize(
+    'sql',
+    [
+        "INSERT INTO financials VALUES ('BAC', 2024, 1.0)",
+        'DELETE FROM financials',
+        'DROP TABLE financials',
+    ],
+)
 def test_writes_that_skip_the_validator_still_fail_on_the_read_only_database(connect, sql):
     result = tool.run_sql(sql, connect)
     assert 'read-only' in result['error'] and result['rows'] == []

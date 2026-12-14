@@ -35,6 +35,7 @@ Usage:
     poetry run python eval/build_comparison.py
     poetry run python eval/build_comparison.py --doc docs/model_comparison.md
 """
+
 import argparse
 import csv
 import json
@@ -75,7 +76,9 @@ def rerun_sql(sql: str) -> dict:
         return {'sql': sql, 'rows': [], 'error': f'{type(exc).__name__}: {exc}'}
 
 
-def sql_accuracy(rows: list[dict], expected: dict[str, dict], rerun=rerun_sql) -> tuple[int, int, list[dict]]:
+def sql_accuracy(
+    rows: list[dict], expected: dict[str, dict], rerun=rerun_sql
+) -> tuple[int, int, list[dict]]:
     """(correct, total, per-question detail) over the `figure` rows."""
     detail = []
     for row in rows:
@@ -90,12 +93,19 @@ def sql_accuracy(rows: list[dict], expected: dict[str, dict], rerun=rerun_sql) -
             result = rerun(row['sql'])
             reason = result['error'] or ''
         ok = is_correct(result, expected[row['id']])
-        detail.append({
-            'profile': row['profile'], 'model': row['model'], 'id': row['id'], 'route': row['route'],
-            'expected_values': format_expected(expected[row['id']]),
-            'rows': json.dumps(result['rows'], default=str), 'correct': 'yes' if ok else 'no',
-            'reason': reason, 'sql': row['sql'],
-        })
+        detail.append(
+            {
+                'profile': row['profile'],
+                'model': row['model'],
+                'id': row['id'],
+                'route': row['route'],
+                'expected_values': format_expected(expected[row['id']]),
+                'rows': json.dumps(result['rows'], default=str),
+                'correct': 'yes' if ok else 'no',
+                'reason': reason,
+                'sql': row['sql'],
+            }
+        )
     return sum(d['correct'] == 'yes' for d in detail), len(detail), detail
 
 
@@ -108,7 +118,9 @@ def routing(rows: list[dict]) -> dict[str, tuple[int, int]]:
     return out
 
 
-def model_row(profile: str, expected: dict, results_dir: Path = RESULTS_DIR) -> tuple[dict, list[dict]]:
+def model_row(
+    profile: str, expected: dict, results_dir: Path = RESULTS_DIR
+) -> tuple[dict, list[dict]]:
     """Every figure of one table row, and the per-question SQL detail."""
     rows = read_csv(results_dir / f'{profile}.csv')
     meta = read_json(results_dir / f'{profile}.csv.meta.json')
@@ -117,13 +129,21 @@ def model_row(profile: str, expected: dict, results_dir: Path = RESULTS_DIR) -> 
     correct, total, detail = sql_accuracy(rows, expected)
     n = len(rows)
     return {
-        'profile': profile, 'model': meta['model'], 'commit': meta['commit'][:7],
-        'date': meta['started_at'][:10], 'n': n,
-        'ragas': ragas_meta['summary'], 'judge': ragas_meta['judge_model'],
+        'profile': profile,
+        'model': meta['model'],
+        'commit': meta['commit'][:7],
+        'date': meta['started_at'][:10],
+        'n': n,
+        'ragas': ragas_meta['summary'],
+        'judge': ragas_meta['judge_model'],
         'ragas_version': ragas_meta['ragas_version'],
-        'sql': (correct, total), 'routing': routing(rows),
+        'sql': (correct, total),
+        'routing': routing(rows),
         'latency': (statistics.mean(times), statistics.median(times), percentile(times, 0.95)),
-        'tokens': (sum(int(r['input_tokens']) for r in rows) / n, sum(int(r['output_tokens']) for r in rows) / n),
+        'tokens': (
+            sum(int(r['input_tokens']) for r in rows) / n,
+            sum(int(r['output_tokens']) for r in rows) / n,
+        ),
         'tokens_incomplete': sum(r['tokens_incomplete'] == 'True' for r in rows),
         'cost': sum(float(r['cost_usd']) for r in rows) / n,
         'bad_args': sum(int(r['bad_args']) for r in rows),
@@ -141,34 +161,50 @@ def pct(a: int, b: int) -> str:
 
 def ragas_cell(summary: dict, metric: str) -> str:
     s = summary[metric]
-    scored = 'n/a' if s['mean_scored'] is None else f"{s['mean_scored']:.3f}"
-    return f"{scored} (n={s['n_scored']}) / {s['mean_unscorable_as_zero']:.3f}"
+    scored = 'n/a' if s['mean_scored'] is None else f'{s["mean_scored"]:.3f}'
+    return f'{scored} (n={s["n_scored"]}) / {s["mean_unscorable_as_zero"]:.3f}'
 
 
 def table(models: list[dict]) -> str:
-    head = ['Model (profile)', 'Faithfulness: scored (n) / unscorable as 0',
-            'Answer relevancy: scored (n) / unscorable as 0', 'SQL accuracy (n=15)',
-            'Routing (n=40)', 'Routing text / figure', 'Latency s: mean / median / p95',
-            'Tokens per question: in / out', 'Cost per question (USD)',
-            'bad_args / bad_sql (of attempts) / wrong_route / error rows']
+    head = [
+        'Model (profile)',
+        'Faithfulness: scored (n) / unscorable as 0',
+        'Answer relevancy: scored (n) / unscorable as 0',
+        'SQL accuracy (n=15)',
+        'Routing (n=40)',
+        'Routing text / figure',
+        'Latency s: mean / median / p95',
+        'Tokens per question: in / out',
+        'Cost per question (USD)',
+        'bad_args / bad_sql (of attempts) / wrong_route / error rows',
+    ]
     lines = ['| ' + ' | '.join(head) + ' |', '|' + '---|' * len(head)]
     for m in models:
         r = m['routing']
         cells = [
-            f"`{m['model']}` (`{m['profile']}`)",
-            ragas_cell(m['ragas'], 'faithfulness'), ragas_cell(m['ragas'], 'answer_relevancy'),
-            pct(*m['sql']), pct(*r['all']), f"{r['text'][0]}/{r['text'][1]} / {r['figure'][0]}/{r['figure'][1]}",
+            f'`{m["model"]}` (`{m["profile"]}`)',
+            ragas_cell(m['ragas'], 'faithfulness'),
+            ragas_cell(m['ragas'], 'answer_relevancy'),
+            pct(*m['sql']),
+            pct(*r['all']),
+            f'{r["text"][0]}/{r["text"][1]} / {r["figure"][0]}/{r["figure"][1]}',
             ' / '.join(f'{v:.1f}' for v in m['latency']),
-            f"{m['tokens'][0]:.0f} / {m['tokens'][1]:.0f}",
-            f"{m['cost']:.2f} (local)",
-            f"{m['bad_args']} / {m['bad_sql']} (of {m['sql_attempts']}) / {m['wrong_route']} / {m['error_rows']}",
+            f'{m["tokens"][0]:.0f} / {m["tokens"][1]:.0f}',
+            f'{m["cost"]:.2f} (local)',
+            f'{m["bad_args"]} / {m["bad_sql"]} (of {m["sql_attempts"]}) / {m["wrong_route"]} / {m["error_rows"]}',
         ]
         lines.append('| ' + ' | '.join(cells) + ' |')
     lines.append('')
     for m in models:
-        incomplete = f", {m['tokens_incomplete']} rows with incomplete tokens" if m['tokens_incomplete'] else ''
-        lines.append(f"- `{m['profile']}`: `{m['model']}`, run on {m['date']}, commit `{m['commit']}`, "
-                     f"{m['n']} questions{incomplete}; RAGAS judge `{m['judge']}` (ragas {m['ragas_version']}).")
+        incomplete = (
+            f', {m["tokens_incomplete"]} rows with incomplete tokens'
+            if m['tokens_incomplete']
+            else ''
+        )
+        lines.append(
+            f'- `{m["profile"]}`: `{m["model"]}`, run on {m["date"]}, commit `{m["commit"]}`, '
+            f'{m["n"]} questions{incomplete}; RAGAS judge `{m["judge"]}` (ragas {m["ragas_version"]}).'
+        )
     return '\n'.join(lines)
 
 

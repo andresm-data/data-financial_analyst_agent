@@ -1,4 +1,5 @@
 """Pruebas de la limpieza de pies y títulos de página."""
+
 from financial_analyst_agent.rag import cleaning as cl
 
 COMPANY = 'Bank of America'
@@ -42,14 +43,29 @@ def test_running_headers_only_title_company_or_contents():
 
 
 def test_clean_section_text_removes_page_furniture():
-    text = '\n'.join([
-        PROSE, 'Bank of America 30', 'Bank of America Corp./2024 Form 10-K',
-        'Off-Balance Sheet Arrangement Disclosure in Form 10-K', 'Table 38', PROSE,
-    ])
+    text = '\n'.join(
+        [
+            PROSE,
+            'Bank of America 30',
+            'Bank of America Corp./2024 Form 10-K',
+            'Off-Balance Sheet Arrangement Disclosure in Form 10-K',
+            'Table 38',
+            PROSE,
+        ]
+    )
 
-    assert cl.clean_section_text(text, COMPANY, TITLE) == '\n'.join([
-        PROSE, 'Off-Balance Sheet Arrangement Disclosure in Form 10-K', 'Table 38', PROSE,
-    ]) + '\n'
+    assert (
+        cl.clean_section_text(text, COMPANY, TITLE)
+        == '\n'.join(
+            [
+                PROSE,
+                'Off-Balance Sheet Arrangement Disclosure in Form 10-K',
+                'Table 38',
+                PROSE,
+            ]
+        )
+        + '\n'
+    )
 
 
 def test_rejoin_paragraph_split_by_page_break():
@@ -58,15 +74,19 @@ def test_rejoin_paragraph_split_by_page_break():
     lines = [first, 'to repurchase increased $88.3 billion.', 'Next paragraph.']
 
     assert cl.rejoin_paragraphs(lines) == [
-        f'{first} to repurchase increased $88.3 billion.', 'Next paragraph.',
+        f'{first} to repurchase increased $88.3 billion.',
+        'Next paragraph.',
     ]
 
 
 def test_rejoin_keeps_sentences_headers_and_table_rows_apart():
     lines = [
-        PROSE, 'which is a new sentence fragment.',          # anterior termina en punto
-        'Average', 'loans(1)',                               # encabezado de columnas
-        'Long label for the row of a table that is long 1,234', 'and more 5',  # filas
+        PROSE,
+        'which is a new sentence fragment.',  # anterior termina en punto
+        'Average',
+        'loans(1)',  # encabezado de columnas
+        'Long label for the row of a table that is long 1,234',
+        'and more 5',  # filas
     ]
 
     assert cl.rejoin_paragraphs(lines) == lines
@@ -76,6 +96,4 @@ def test_clean_section_text_joins_across_removed_footer():
     first = 'Average loans grew because commercial clients drew on their credit'
     text = '\n'.join([first, 'Bank of America 30', 'lines during the year.'])
 
-    assert cl.clean_section_text(text, COMPANY, TITLE) == (
-        f'{first} lines during the year.\n'
-    )
+    assert cl.clean_section_text(text, COMPANY, TITLE) == (f'{first} lines during the year.\n')

@@ -1,14 +1,15 @@
 """Pruebas de la localización de Risk Factors y MD&A (sin red ni archivos)."""
+
 from financial_analyst_agent.ingest import sections as sec
 
 STANDARD_10K = [
     'Table of Contents',
-    'Item 1A. Risk Factors',             # 1: índice
+    'Item 1A. Risk Factors',  # 1: índice
     'Item 1B. Unresolved Staff Comments',
-    'Item 7. MD&A',                      # 3: índice
+    'Item 7. MD&A',  # 3: índice
     'Item 7A. Market Risk',
     'Item 7. Management’s Discussion and Analysis',  # 5: glosario
-    'Item 1A. Risk Factors',             # 6: sección real
+    'Item 1A. Risk Factors',  # 6: sección real
     'Rates may rise.',
     'Credit may worsen.',
     'Item 1B. Unresolved Staff Comments',
@@ -60,8 +61,7 @@ def test_section_with_several_spans_joins_them_and_needs_all():
     mdna = sec.extract_sections('\n'.join(lines), 'C')['mdna']
     assert mdna['ranges'] == [(0, 2), (3, 5)]
     assert mdna['text'] == (
-        'MANAGEMENT’S DISCUSSION AND ANALYSIS\nPart one.\n'
-        'MANAGING GLOBAL RISK\nPart two.\n'
+        'MANAGEMENT’S DISCUSSION AND ANALYSIS\nPart one.\nMANAGING GLOBAL RISK\nPart two.\n'
     )
 
     assert sec.extract_sections('\n'.join(lines[:3]), 'C')['mdna'] is None
@@ -77,7 +77,9 @@ def test_parse_report_name_uses_period_year_not_filing_year(tmp_path):
     path = tmp_path / 'JPM_2026-02-13_jpm-20251231.txt'
 
     assert sec.parse_report_name(path) == {
-        'ticker': 'JPM', 'filing_date': '2026-02-13', 'fiscal_year': 2025,
+        'ticker': 'JPM',
+        'filing_date': '2026-02-13',
+        'fiscal_year': 2025,
     }
 
 
@@ -98,7 +100,8 @@ def test_save_report_sections_writes_text_and_metadata(tmp_path, monkeypatch):
     rows = sec.save_report_sections(text_file, {'GS': 'Goldman Sachs'})
 
     assert [(r['section'], r['chars']) for r in rows] == [
-        ('risk_factors', len('\n'.join(STANDARD_10K[6:9]) + '\n')), ('mdna', 0),
+        ('risk_factors', len('\n'.join(STANDARD_10K[6:9]) + '\n')),
+        ('mdna', 0),
     ]
     meta = json.loads((tmp_path / 'sections' / 'GS_2025_risk_factors.json').read_text())
     assert meta['company'] == 'Goldman Sachs'
@@ -119,6 +122,10 @@ def test_build_summary_flags_incomplete_reports():
     summary = sec.build_summary(rows)
 
     assert summary.columns.tolist() == [
-        'ticker', 'fiscal_year', 'risk_factors', 'mdna', 'complete',
+        'ticker',
+        'fiscal_year',
+        'risk_factors',
+        'mdna',
+        'complete',
     ]
     assert summary['complete'].tolist() == [False, True]

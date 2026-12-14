@@ -5,6 +5,7 @@ relevancia que la similitud de embeddings, pero es más lento: por eso solo
 se aplica a los ~30 candidatos de la búsqueda híbrida. La primera ejecución
 descarga el modelo (~1 GB) a la caché de Hugging Face, fuera del repo.
 """
+
 from collections.abc import Callable, Sequence
 from functools import lru_cache
 
@@ -40,6 +41,8 @@ def rerank(question: str, docs: list[Document], scorer: Scorer, top_n: int = K) 
     ranked = sorted(zip(scores, docs), key=lambda pair: pair[0], reverse=True)[:top_n]
 
     return [
-        Document(page_content=doc.page_content, metadata={**doc.metadata, 'rerank_score': float(score)})
+        Document(
+            page_content=doc.page_content, metadata={**doc.metadata, 'rerank_score': float(score)}
+        )
         for score, doc in ranked
     ]

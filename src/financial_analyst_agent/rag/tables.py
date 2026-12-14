@@ -21,6 +21,7 @@ chunk. Si es la última oración de un párrafo, solo se mueve esa oración.
 El texto debe llegar sin pies ni títulos de página (ver `cleaning`), que si no
 se cuelan como título de la tabla.
 """
+
 import re
 from dataclasses import dataclass
 
@@ -132,11 +133,7 @@ def split_intro(line: str) -> tuple[str, str] | None:
     """
     *before, last = SENTENCE_BREAK.split(line)
 
-    if (
-        len(last) > MAX_INTRO_CHARS
-        or not INTRO_SENTENCE.search(last)
-        or NOT_INTRO.search(last)
-    ):
+    if len(last) > MAX_INTRO_CHARS or not INTRO_SENTENCE.search(last) or NOT_INTRO.search(last):
         return None
 
     return ' '.join(before), last
@@ -191,9 +188,9 @@ def table_header(block: Block, max_chars: int) -> list[str]:
     Si no caben en `max_chars`, se quitan líneas del final; si ni la primera
     cabe, se recorta. La frase de presentación se antepone solo si cabe.
     """
-    lines = block.lines[block.intro:]
+    lines = block.lines[block.intro :]
     first_row = next(i for i, line in enumerate(lines) if is_row(line))
-    header = lines[:first_row + 1]
+    header = lines[: first_row + 1]
 
     while len(header) > 1 and len('\n'.join(header)) > max_chars:
         header.pop()
@@ -201,7 +198,7 @@ def table_header(block: Block, max_chars: int) -> list[str]:
     if len(header[0]) > max_chars:
         header = [header[0][:max_chars]]
 
-    intro = block.lines[:block.intro]
+    intro = block.lines[: block.intro]
     if intro and len('\n'.join(intro + header)) <= max_chars:
         header = intro + header
 

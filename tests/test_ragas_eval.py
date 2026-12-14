@@ -1,4 +1,5 @@
 """Pruebas de la evaluación con RAGAS (sin modelos ni red: la cadena es falsa)."""
+
 import json
 import math
 
@@ -15,6 +16,7 @@ def fake_chain(fail_on=()):
         if question in fail_on:
             raise RuntimeError('boom')
         return {'answer': f'A: {question}', 'context': [Document('c1'), Document('c2')]}
+
     return RunnableLambda(run)
 
 
@@ -75,7 +77,9 @@ def test_build_results_keeps_every_question_and_config():
         {'id': 3, 'question': 'q3', 'answer': 'I do not know', 'contexts': ['c'] * 5, 'error': ''},
         {'id': 2, 'question': 'q2', 'answer': '', 'contexts': [], 'error': 'RuntimeError: boom'},
     ]
-    scores = pd.DataFrame({'faithfulness': [0.5, 0.0, math.nan], 'answer_relevancy': [0.9, 0.0, math.nan]})
+    scores = pd.DataFrame(
+        {'faithfulness': [0.5, 0.0, math.nan], 'answer_relevancy': [0.9, 0.0, math.nan]}
+    )
 
     results = re_.build_results(answers, scores, '2026-11-17')
 
@@ -91,16 +95,50 @@ def test_build_results_keeps_every_question_and_config():
 
 # --- Puntuar un CSV del benchmark (juez falso, sin modelos) -------------------
 def benchmark_csv(tmp_path):
-    rows = pd.DataFrame([
-        {'id': 2, 'type': 'text', 'question': 'q2', 'route': 'text', 'answer': 'a2',
-         'contexts_json': json.dumps(['c']), 'profile': 'local', 'model': 'm'},
-        {'id': 1, 'type': 'text', 'question': 'q1', 'route': 'numbers', 'answer': 'a1',
-         'contexts_json': '[]', 'profile': 'local', 'model': 'm'},
-        {'id': 3, 'type': 'figure', 'question': 'q3', 'route': 'numbers', 'answer': 'a3',
-         'contexts_json': '[]', 'profile': 'local', 'model': 'm'},
-        {'id': 4, 'type': 'text', 'question': 'q4', 'route': 'text', 'answer': '',
-         'contexts_json': '[]', 'profile': 'local', 'model': 'm'},
-    ])
+    rows = pd.DataFrame(
+        [
+            {
+                'id': 2,
+                'type': 'text',
+                'question': 'q2',
+                'route': 'text',
+                'answer': 'a2',
+                'contexts_json': json.dumps(['c']),
+                'profile': 'local',
+                'model': 'm',
+            },
+            {
+                'id': 1,
+                'type': 'text',
+                'question': 'q1',
+                'route': 'numbers',
+                'answer': 'a1',
+                'contexts_json': '[]',
+                'profile': 'local',
+                'model': 'm',
+            },
+            {
+                'id': 3,
+                'type': 'figure',
+                'question': 'q3',
+                'route': 'numbers',
+                'answer': 'a3',
+                'contexts_json': '[]',
+                'profile': 'local',
+                'model': 'm',
+            },
+            {
+                'id': 4,
+                'type': 'text',
+                'question': 'q4',
+                'route': 'text',
+                'answer': '',
+                'contexts_json': '[]',
+                'profile': 'local',
+                'model': 'm',
+            },
+        ]
+    )
     path = tmp_path / 'bench.csv'
     rows.to_csv(path, index=False)
     return path
@@ -139,7 +177,9 @@ def test_score_benchmark_retries_nan_once_and_reports_both_means(tmp_path):
     assert summary['faithfulness']['mean_scored'] is None
     assert summary['answer_relevancy']['n_scored'] == 2
     assert summary['answer_relevancy']['mean_scored'] == 0.8
-    assert summary['answer_relevancy']['mean_unscorable_as_zero'] == pytest.approx(1.6 / 3, abs=1e-4)
+    assert summary['answer_relevancy']['mean_unscorable_as_zero'] == pytest.approx(
+        1.6 / 3, abs=1e-4
+    )
 
     # Retomar no repite nada: todo está guardado y el NaN ya tuvo su reintento.
     calls.clear()
@@ -152,12 +192,28 @@ def test_score_benchmark_file_accepts_a_relative_path(tmp_path, monkeypatch):
     source.parent.mkdir(parents=True, exist_ok=True)
     pd.read_csv(benchmark_csv(tmp_path)).to_csv(source, index=False)
     monkeypatch.chdir(re_.PROJECT_ROOT)
-    monkeypatch.setattr(re_, 'score_benchmark', lambda answers, *a, **k: pd.DataFrame(
-        [{'id': a['id'], 'no_answer': False, 'attempts': 0, 'faithfulness': math.nan,
-          'answer_relevancy': math.nan, 'faithfulness_scorable': False,
-          'answer_relevancy_scorable': False} for a in answers]))
+    monkeypatch.setattr(
+        re_,
+        'score_benchmark',
+        lambda answers, *a, **k: pd.DataFrame(
+            [
+                {
+                    'id': a['id'],
+                    'no_answer': False,
+                    'attempts': 0,
+                    'faithfulness': math.nan,
+                    'answer_relevancy': math.nan,
+                    'faithfulness_scorable': False,
+                    'answer_relevancy_scorable': False,
+                }
+                for a in answers
+            ]
+        ),
+    )
     try:
-        summary = re_.score_benchmark_file(source.relative_to(re_.PROJECT_ROOT), tmp_path / 'out.csv', 'judge')
+        summary = re_.score_benchmark_file(
+            source.relative_to(re_.PROJECT_ROOT), tmp_path / 'out.csv', 'judge'
+        )
     finally:
         source.unlink()
     assert summary['rows'] == 3

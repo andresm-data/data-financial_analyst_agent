@@ -3,6 +3,7 @@
 Usan el grafo real (`build_graph`) y cambian solo lo que los nodos llaman por
 dentro: el clasificador, el retriever, la herramienta SQL y el modelo.
 """
+
 import chromadb.errors
 import duckdb
 import httpx
@@ -49,11 +50,14 @@ def test_unexpected_error_does_not_escape(monkeypatch):
 
 
 # =============================================================================
-@pytest.mark.parametrize('route, name, exc', [
-    ('text', 'retrieve', chromadb.errors.InternalError('db locked')),
-    ('numbers', 'sql', ConnectionError('ollama down')),
-    ('numbers', 'sql', duckdb.IOException('lock')),
-])
+@pytest.mark.parametrize(
+    'route, name, exc',
+    [
+        ('text', 'retrieve', chromadb.errors.InternalError('db locked')),
+        ('numbers', 'sql', ConnectionError('ollama down')),
+        ('numbers', 'sql', duckdb.IOException('lock')),
+    ],
+)
 def test_tool_that_fails_once_succeeds_after_one_retry(mocks, route, name, exc):
     result = [DOC] if name == 'retrieve' else SQL_OK
     tool = Flaky(result, exc, failures=1)
@@ -72,10 +76,16 @@ def test_tool_that_always_fails_stops_after_two_calls(mocks, route, name):
     assert state['error'] and fakes['llm'].calls == 0
 
 
-@pytest.mark.parametrize('exc', [
-    TypeError('bug'), KeyError('bug'), UnsafeSQLError('DROP'), FileNotFoundError('finance.duckdb'),
-    duckdb.BinderException('no column'),
-])
+@pytest.mark.parametrize(
+    'exc',
+    [
+        TypeError('bug'),
+        KeyError('bug'),
+        UnsafeSQLError('DROP'),
+        FileNotFoundError('finance.duckdb'),
+        duckdb.BinderException('no column'),
+    ],
+)
 def test_other_errors_are_not_retried(mocks, exc):
     tool = Flaky(exc=exc, failures=ALWAYS)
     mocks('numbers', sql=tool)
@@ -84,18 +94,28 @@ def test_other_errors_are_not_retried(mocks, exc):
 
 
 def test_sql_errors_returned_by_the_tool_are_not_retried(mocks):
-    tool = Flaky({**SQL_OK, 'rows': [], 'error': 'La consulta falló tras 3 intentos.', 'attempts': 3})
+    tool = Flaky(
+        {**SQL_OK, 'rows': [], 'error': 'La consulta falló tras 3 intentos.', 'attempts': 3}
+    )
     mocks('numbers', sql=tool)
     assert run.run_agent('q')['error']
     assert tool.calls == 1
 
 
-@pytest.mark.parametrize('exc, expected', [
-    (httpx.ConnectError('x'), True), (httpx.ReadTimeout('x'), True), (TimeoutError(), True),
-    (ollama.ResponseError('crash', 500), True), (ollama.ResponseError('no model', 404), False),
-    (httpx.UnsupportedProtocol('x'), False), (ValueError('x'), False),
-    (chromadb.errors.InvalidArgumentError('x'), False), (duckdb.ParserException('x'), False),
-])
+@pytest.mark.parametrize(
+    'exc, expected',
+    [
+        (httpx.ConnectError('x'), True),
+        (httpx.ReadTimeout('x'), True),
+        (TimeoutError(), True),
+        (ollama.ResponseError('crash', 500), True),
+        (ollama.ResponseError('no model', 404), False),
+        (httpx.UnsupportedProtocol('x'), False),
+        (ValueError('x'), False),
+        (chromadb.errors.InvalidArgumentError('x'), False),
+        (duckdb.ParserException('x'), False),
+    ],
+)
 def test_is_transient_uses_the_explicit_list(exc, expected):
     assert limits.is_transient(exc) is expected
 
@@ -111,8 +131,10 @@ def test_max_model_calls_per_question(mocks, monkeypatch):
         return SQL_OK
 
     decision = RouteDecision(route='both', reason='r')
-    fakes = mocks(classify=Flaky(decision, ConnectionError('x'), 1),
-                  llm=Flaky(AIMessage('ok'), ConnectionError('x'), 1))
+    fakes = mocks(
+        classify=Flaky(decision, ConnectionError('x'), 1),
+        llm=Flaky(AIMessage('ok'), ConnectionError('x'), 1),
+    )
     monkeypatch.setattr(tools, 'answer_with_sql', sql_tool)
     assert run.run_agent('q')['answer'].startswith('ok')
     assert (fakes['classify'].calls, calls['sql'], fakes['llm'].calls) == (2, 6, 2)

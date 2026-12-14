@@ -25,6 +25,7 @@ el prompt sin avisar si no cabe. Por eso al modelo solo llegan las primeras
 `MAX_PROMPT_ROWS` filas del SQL (la herramienta puede devolver hasta 100); el
 estado conserva todas y la respuesta dice cuántas se omitieron.
 """
+
 import json
 import logging
 import re
@@ -66,7 +67,7 @@ NO_ROWS = f'{NO_ANSWER}. The query on the financials table returned no rows.'
 # =============================================================================
 def format_sources(sources: list[dict]) -> str:
     """Igual que `rag.prompt.format_docs`: cada fragmento con su fuente como encabezado."""
-    return '\n\n'.join(f"[{n}] {s['label']}\n{s['text']}" for n, s in enumerate(sources, 1))
+    return '\n\n'.join(f'[{n}] {s["label"]}\n{s["text"]}' for n, s in enumerate(sources, 1))
 
 
 def format_rows(sql: str | None, rows: list[dict], max_rows: int = MAX_PROMPT_ROWS) -> str:
@@ -87,8 +88,10 @@ def table_figures(rows: list[dict], max_rows: int = MAX_FIGURE_ROWS) -> str:
     lines = [', '.join(f'{k} = {v}' for k, v in row.items()) for row in rows[:max_rows]]
     if len(rows) > max_rows:
         lines.append(f'... and {len(rows) - max_rows} more rows')
-    return ('Figures from the financials table (reference values; _usd_bn = billions of US dollars):\n'
-            + '\n'.join(f'  - {line}' for line in lines))
+    return (
+        'Figures from the financials table (reference values; _usd_bn = billions of US dollars):\n'
+        + '\n'.join(f'  - {line}' for line in lines)
+    )
 
 
 def truncation_note(rows: list[dict] | None, max_rows: int = MAX_PROMPT_ROWS) -> str | None:
@@ -102,15 +105,17 @@ def build_context(state: AgentState) -> str:
     """Los contextos que haya: fragmentos del 10-K y/o resultado del SQL."""
     parts = []
     if state.get('sources'):
-        parts.append(f"10-K excerpts:\n{format_sources(state['sources'])}")
+        parts.append(f'10-K excerpts:\n{format_sources(state["sources"])}')
     if state.get('rows'):
-        parts.append(f"SQL result from the financials table:\n{format_rows(state.get('sql'), state['rows'])}")
+        parts.append(
+            f'SQL result from the financials table:\n{format_rows(state.get("sql"), state["rows"])}'
+        )
     return '\n\n'.join(parts)
 
 
 def build_messages(state: AgentState) -> list:
     """Prompt de la única llamada: reglas + contexto + pregunta."""
-    human = f"Context:\n{build_context(state)}\n\nQuestion: {state['question']}"
+    human = f'Context:\n{build_context(state)}\n\nQuestion: {state["question"]}'
     return [SystemMessage(ANSWER_RULES), HumanMessage(human)]
 
 
@@ -161,9 +166,15 @@ def log_usage(response, prompt_chars: int) -> None:
     tokens = (response.usage_metadata or {}).get('input_tokens', 0)
     fields = {'prompt_tokens': tokens, 'prompt_chars': prompt_chars, 'num_ctx': NUM_CTX}
     near = tokens >= NEAR_LIMIT * NUM_CTX
-    logger.log(logging.WARNING if near else logging.INFO,
-               'answer prompt_tokens=%d num_ctx=%d (%.0f%%)%s', tokens, NUM_CTX, 100 * tokens / NUM_CTX,
-               ' NEAR LIMIT: Ollama may truncate the prompt' if near else '', extra={'answer_usage': fields})
+    logger.log(
+        logging.WARNING if near else logging.INFO,
+        'answer prompt_tokens=%d num_ctx=%d (%.0f%%)%s',
+        tokens,
+        NUM_CTX,
+        100 * tokens / NUM_CTX,
+        ' NEAR LIMIT: Ollama may truncate the prompt' if near else '',
+        extra={'answer_usage': fields},
+    )
 
 
 # =============================================================================
@@ -183,14 +194,16 @@ def answer(state: AgentState, llm: BaseChatModel | None = None) -> AgentState:
 
     text = clean_answer(response.content)
     if state.get('error') and not is_no_answer(text) and not is_supported(text, state):
-        logger.warning('Partial answer dropped, it has figures or citations outside the context: %r', text)
+        logger.warning(
+            'Partial answer dropped, it has figures or citations outside the context: %r', text
+        )
         text = NO_ANSWER
     if not is_no_answer(text):
         if state.get('sources') and state.get('rows'):
-            text += f"\n\n{table_figures(state['rows'])}"
+            text += f'\n\n{table_figures(state["rows"])}'
         text += f'\n\n{sources_block(state)}'
     if note := truncation_note(state.get('rows')):
         text += f'\n\n{note}'
     if state.get('error'):
-        text += f"\n\n{incomplete_note(state['error'])}"
+        text += f'\n\n{incomplete_note(state["error"])}'
     return {'answer': text}

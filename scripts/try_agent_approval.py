@@ -7,6 +7,7 @@ parece demasiado a alguna de `eval/questions.csv`.
 
 Uso: `poetry run python scripts/try_agent_approval.py`
 """
+
 import csv
 import difflib
 import time
@@ -39,12 +40,16 @@ def main() -> None:
         result = run_agent(QUESTION, require_sql_approval=True)
         assert result.get('status') == NEEDS_APPROVAL, result
         assert not calls
-        print(f"\n=== Decision: {decision}\nPaused after {time.perf_counter() - start:.0f} s, "
-              f"SQL calls: {len(calls)}\n{result['message']}")
+        print(
+            f'\n=== Decision: {decision}\nPaused after {time.perf_counter() - start:.0f} s, '
+            f'SQL calls: {len(calls)}\n{result["message"]}'
+        )
 
         state = resume_agent(result['thread_id'], decision)
-        print(f"--- resumed: SQL calls: {len(calls)}, total {time.perf_counter() - start:.0f} s\n"
-              f"SQL: {state.get('sql')}\nRows: {state.get('rows')}\nAnswer: {state['answer']}")
+        print(
+            f'--- resumed: SQL calls: {len(calls)}, total {time.perf_counter() - start:.0f} s\n'
+            f'SQL: {state.get("sql")}\nRows: {state.get("rows")}\nAnswer: {state["answer"]}'
+        )
         assert len(calls) == expected
 
 

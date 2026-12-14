@@ -1,4 +1,5 @@
 """Pruebas del arnés de `conftest.py`: bloqueo de red, entorno limpio y dobles de modelo."""
+
 import os
 import socket
 
@@ -9,7 +10,12 @@ from pydantic import ValidationError
 from financial_analyst_agent import llm
 from financial_analyst_agent.agent.schemas import RouteDecision
 from tests.conftest import (
-    OLLAMA_VARS, SECRET_VARS, CountingFakeListChatModel, FakeStructuredModel, NetworkBlockedError, route,
+    OLLAMA_VARS,
+    SECRET_VARS,
+    CountingFakeListChatModel,
+    FakeStructuredModel,
+    NetworkBlockedError,
+    route,
 )
 
 
@@ -71,11 +77,15 @@ def test_structured_double_returns_replies_in_order_and_counts_calls():
 
 
 def test_structured_double_validates_routes_and_raises_exceptions():
-    chain = FakeStructuredModel([{'route': 'weather', 'reason': 'r'}]).with_structured_output(RouteDecision)
+    chain = FakeStructuredModel([{'route': 'weather', 'reason': 'r'}]).with_structured_output(
+        RouteDecision
+    )
     with pytest.raises(ValidationError):
         chain.invoke('q')
     with pytest.raises(ConnectionError):
-        FakeStructuredModel([ConnectionError('down')]).with_structured_output(RouteDecision).invoke('q')
+        FakeStructuredModel([ConnectionError('down')]).with_structured_output(RouteDecision).invoke(
+            'q'
+        )
 
 
 def test_counting_fake_chat_model_counts_calls():

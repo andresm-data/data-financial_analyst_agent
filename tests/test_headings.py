@@ -1,30 +1,38 @@
 """Pruebas de la detección de títulos de apartado."""
+
 import pytest
 
 from financial_analyst_agent.rag import headings as hd
 
 
-@pytest.mark.parametrize('line, next_line, expected', [
-    ('ASSET & WEALTH MANAGEMENT', 'Net income was $5.4 billion.', True),
-    ('Consumer and Small Business Banking', 'CSBB net income was $3.5 billion.', True),
-    ('Net Interest Income and NIM', None, True),
-    ('INTRODUCTION', None, True),
-    ('Deposits', 'Deposits decreased $6.5 billion primarily due to higher customer spending.', True),
-    ('Overview', 'This section describes the results of operations for the full year.', True),
-    ('Deposits', None, False),                          # una palabra sin párrafo después
-    ('Average', 'Balance', False),                      # trozo de encabezado de tabla
-    ('Total', 'Total deposits 1,923,827 1,930,341', False),
-    ('Deposits', 'see page 46.', False),                # lo que sigue no es un párrafo
-    ('Net income was $5.4 billion, up 4%.', None, False),
-    ('Revenue by line of business', None, False),       # no todas en mayúscula
-    ('Percent of', None, False),                        # termina en preposición
-    ('Year Ended December', None, False),               # encabezado de columnas
-    ('Net Revenues', '$ in millions 2024 2023', False),  # seguido de una fila de tabla
-    ('SUMMARY OF SELECTED FINANCIAL DATA', 'Net income 12,682 9,228', True),
-    ('•Deposits', None, False),
-    ('JPMorgan Chase & Co./2024 Form 10-K', None, False),
-    ('Table of Contents', None, False),
-])
+@pytest.mark.parametrize(
+    'line, next_line, expected',
+    [
+        ('ASSET & WEALTH MANAGEMENT', 'Net income was $5.4 billion.', True),
+        ('Consumer and Small Business Banking', 'CSBB net income was $3.5 billion.', True),
+        ('Net Interest Income and NIM', None, True),
+        ('INTRODUCTION', None, True),
+        (
+            'Deposits',
+            'Deposits decreased $6.5 billion primarily due to higher customer spending.',
+            True,
+        ),
+        ('Overview', 'This section describes the results of operations for the full year.', True),
+        ('Deposits', None, False),  # una palabra sin párrafo después
+        ('Average', 'Balance', False),  # trozo de encabezado de tabla
+        ('Total', 'Total deposits 1,923,827 1,930,341', False),
+        ('Deposits', 'see page 46.', False),  # lo que sigue no es un párrafo
+        ('Net income was $5.4 billion, up 4%.', None, False),
+        ('Revenue by line of business', None, False),  # no todas en mayúscula
+        ('Percent of', None, False),  # termina en preposición
+        ('Year Ended December', None, False),  # encabezado de columnas
+        ('Net Revenues', '$ in millions 2024 2023', False),  # seguido de una fila de tabla
+        ('SUMMARY OF SELECTED FINANCIAL DATA', 'Net income 12,682 9,228', True),
+        ('•Deposits', None, False),
+        ('JPMorgan Chase & Co./2024 Form 10-K', None, False),
+        ('Table of Contents', None, False),
+    ],
+)
 def test_is_heading(line, next_line, expected):
     assert hd.is_heading(line, next_line) is expected
 
@@ -37,8 +45,12 @@ def test_find_headings_drops_page_headers():
 
 
 def test_heading_path_caps_style_keeps_parent():
-    headings = [(0, 'CONSOLIDATED RESULTS'), (10, 'ASSET & WEALTH MANAGEMENT'), (20, 'Global Private Bank'),
-                (30, 'CORPORATE')]
+    headings = [
+        (0, 'CONSOLIDATED RESULTS'),
+        (10, 'ASSET & WEALTH MANAGEMENT'),
+        (20, 'Global Private Bank'),
+        (30, 'CORPORATE'),
+    ]
 
     assert hd.heading_path(headings, 5) == 'CONSOLIDATED RESULTS'
     assert hd.heading_path(headings, 15) == 'ASSET & WEALTH MANAGEMENT'
@@ -59,9 +71,14 @@ def test_heading_path_title_style_keeps_last():
 
 
 def test_chunk_headings_follow_chunks_in_order():
-    text = ('INTRODUCTION\nTotal assets were $4.0 trillion.\n'
-            'ASSET & WEALTH MANAGEMENT\nTotal assets $ 255,385')
-    chunks = ['INTRODUCTION\nTotal assets were $4.0 trillion.', 'ASSET & WEALTH MANAGEMENT\nTotal assets $ 255,385']
+    text = (
+        'INTRODUCTION\nTotal assets were $4.0 trillion.\n'
+        'ASSET & WEALTH MANAGEMENT\nTotal assets $ 255,385'
+    )
+    chunks = [
+        'INTRODUCTION\nTotal assets were $4.0 trillion.',
+        'ASSET & WEALTH MANAGEMENT\nTotal assets $ 255,385',
+    ]
 
     assert hd.chunk_headings(text, chunks) == ['INTRODUCTION', 'ASSET & WEALTH MANAGEMENT']
 

@@ -12,6 +12,7 @@ Mide, por banco y en total:
 También lista los encabezados de continuación más repetidos, para detectar
 títulos o pies de página que se cuelan como encabezado de tabla.
 """
+
 import json
 from collections import Counter
 
@@ -46,9 +47,11 @@ def mid_table_ids(chunks: list[Document], text: str) -> set[str]:
     prose = {line for b in blocks if not b.is_table for line in b.lines}
 
     return {
-        c.metadata['chunk_id'] for c in chunks
+        c.metadata['chunk_id']
+        for c in chunks
         if (line := first_line(c)) in inner
-        and line not in starts and line not in prose
+        and line not in starts
+        and line not in prose
         and not line.endswith(CONTINUED)
     }
 
@@ -67,18 +70,20 @@ def quality_table(chunks: list[Document]) -> pd.DataFrame:
         )
         mid |= mid_table_ids(section_chunks, section_text(metadata))
 
-    rows = pd.DataFrame([
-        {
-            'ticker': c.metadata['ticker'],
-            'chunks': 1,
-            'mid_table': c.metadata['chunk_id'] in mid,
-            'lowercase': c.page_content[:1].islower(),
-            'short': len(c.page_content) < SHORT_CHUNK_CHARS,
-            'continued': first_line(c).endswith(CONTINUED),
-            'max_chars': len(c.page_content),
-        }
-        for c in chunks
-    ])
+    rows = pd.DataFrame(
+        [
+            {
+                'ticker': c.metadata['ticker'],
+                'chunks': 1,
+                'mid_table': c.metadata['chunk_id'] in mid,
+                'lowercase': c.page_content[:1].islower(),
+                'short': len(c.page_content) < SHORT_CHUNK_CHARS,
+                'continued': first_line(c).endswith(CONTINUED),
+                'max_chars': len(c.page_content),
+            }
+            for c in chunks
+        ]
+    )
     aggs = {col: 'sum' for col in ['chunks', 'mid_table', 'lowercase', 'short', 'continued']}
     aggs['max_chars'] = 'max'
 
@@ -93,7 +98,8 @@ def top_continued_headers(chunks: list[Document], n: int = TOP_HEADERS) -> list[
     """Encabezados de continuación más repetidos: (ticker, encabezado, veces)."""
     counts = Counter(
         (c.metadata['ticker'], first_line(c).removesuffix(CONTINUED))
-        for c in chunks if first_line(c).endswith(CONTINUED)
+        for c in chunks
+        if first_line(c).endswith(CONTINUED)
     )
 
     return [(ticker, header, n) for (ticker, header), n in counts.most_common(n)]
@@ -108,9 +114,9 @@ def main() -> None:
 
     print(table.to_string(index=False))
     print(
-        f"\nmid_table {total['mid_table'] / total['chunks']:.1%} | "
-        f"lowercase {total['lowercase'] / total['chunks']:.1%} | "
-        f"short {total['short'] / total['chunks']:.1%}"
+        f'\nmid_table {total["mid_table"] / total["chunks"]:.1%} | '
+        f'lowercase {total["lowercase"] / total["chunks"]:.1%} | '
+        f'short {total["short"] / total["chunks"]:.1%}'
     )
     print('\nEncabezados de continuación más repetidos:')
     for ticker, header, n in top_continued_headers(chunks):

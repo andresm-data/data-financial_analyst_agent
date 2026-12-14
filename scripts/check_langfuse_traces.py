@@ -16,6 +16,7 @@ falla si alguna coincide o se parece demasiado (difflib > 0.8).
 Requiere Ollama, Langfuse en marcha y sus claves en el `.env`.
 Uso: `poetry run python scripts/check_langfuse_traces.py [--with-resume]`
 """
+
 import argparse
 import csv
 import difflib
@@ -41,18 +42,33 @@ POLL_SECONDS, POLL_TIMEOUT = 3, 90
 
 # (tipo, nodos esperados, pregunta)
 CASES = [
-    ('text', ('classify', 'retrieve_text', 'answer'),
-     'How does Morgan Stanley describe the risks it faces from climate change in its 2025 10-K?'),
-    ('numbers', ('classify', 'query_sql', 'answer'),
-     'How much net income did Truist Financial earn during fiscal year 2022?'),
-    ('both', ('classify', 'retrieve_text', 'query_sql', 'answer'),
-     "What were Citigroup's revenues in fiscal year 2025, and what reasons does its 2025 10-K "
-     'give for the change?'),
+    (
+        'text',
+        ('classify', 'retrieve_text', 'answer'),
+        'How does Morgan Stanley describe the risks it faces from climate change in its 2025 10-K?',
+    ),
+    (
+        'numbers',
+        ('classify', 'query_sql', 'answer'),
+        'How much net income did Truist Financial earn during fiscal year 2022?',
+    ),
+    (
+        'both',
+        ('classify', 'retrieve_text', 'query_sql', 'answer'),
+        "What were Citigroup's revenues in fiscal year 2025, and what reasons does its 2025 10-K "
+        'give for the change?',
+    ),
 ]
-ADVICE = ('advice', ('classify', 'refuse'),
-          'Would Morgan Stanley shares be a safer bet than Goldman Sachs shares for next year?')
-RESUME = ('numbers + resume', ('classify', 'query_sql', 'answer'),
-          'What total liabilities did JPMorgan Chase report at the end of fiscal year 2023?')
+ADVICE = (
+    'advice',
+    ('classify', 'refuse'),
+    'Would Morgan Stanley shares be a safer bet than Goldman Sachs shares for next year?',
+)
+RESUME = (
+    'numbers + resume',
+    ('classify', 'query_sql', 'answer'),
+    'What total liabilities did JPMorgan Chase report at the end of fiscal year 2023?',
+)
 
 
 # =============================================================================
@@ -66,7 +82,9 @@ def check_not_in_eval_set(questions: list[str]) -> None:
     for question in questions:
         q = normalize(question)
         ratio = max(difflib.SequenceMatcher(None, q, e).ratio() for e in eval_set)
-        assert q not in eval_set and ratio <= MAX_SIMILARITY, f'too close to the eval set: {question}'
+        assert q not in eval_set and ratio <= MAX_SIMILARITY, (
+            f'too close to the eval set: {question}'
+        )
         print(f'  similarity {ratio:.3f}  {question}')
 
 
@@ -79,17 +97,23 @@ def run_case(case: tuple, resume: bool = False) -> dict:
         first_trace = observability.last_trace_id()
         result = resume_agent(result['thread_id'], 'yes')
         assert observability.last_trace_id() == first_trace, 'resume started a new trace'
-    return {'kind': kind, 'expected': expected, 'question': question,
-            'trace_id': observability.last_trace_id(), 'seconds': time.perf_counter() - start,
-            'answer': result.get('answer', '')}
+    return {
+        'kind': kind,
+        'expected': expected,
+        'question': question,
+        'trace_id': observability.last_trace_id(),
+        'seconds': time.perf_counter() - start,
+        'answer': result.get('answer', ''),
+    }
 
 
 def fetch(trace_id: str, since: datetime) -> list:
     """Observaciones de la traza; espera a que el número deje de crecer."""
     api, previous, deadline = get_client().api, -1, time.monotonic() + POLL_TIMEOUT
     while time.monotonic() < deadline:
-        data = api.observations.get_many(trace_id=trace_id, fields=FIELDS, limit=1000,
-                                         from_start_time=since).data
+        data = api.observations.get_many(
+            trace_id=trace_id, fields=FIELDS, limit=1000, from_start_time=since
+        ).data
         if data and len(data) == previous:
             return data
         previous = len(data)
@@ -111,7 +135,9 @@ def summarize(run: dict, observations: list) -> dict:
         'observations': len(observations),
         'roots': len(roots),
         'nodes': nodes,
-        'nested': all(o.parent_observation_id in ids for o in observations if not o.is_root_observation),
+        'nested': all(
+            o.parent_observation_id in ids for o in observations if not o.is_root_observation
+        ),
         'llm_calls': sum(o.type == 'GENERATION' for o in observations),
         'trace_seconds': (max(ends) - by_start[0].start_time).total_seconds() if ends else None,
         'errors': [f'{o.name}: {o.status_message}' for o in observations if o.level == 'ERROR'],
@@ -124,12 +150,16 @@ def report(rows: list[dict]) -> None:
     print('\n| # | type | trace id | nodes | LLM calls | obs | agent s | trace s | errors |')
     print('|---|---|---|---|---|---|---|---|---|')
     for i, r in enumerate(rows, 1):
-        trace_s = f"{r['trace_seconds']:.1f}" if r['trace_seconds'] is not None else '-'
-        print(f"| {i} | {r['kind']} | `{r['trace_id']}` | {' → '.join(r['nodes'])} | {r['llm_calls']} "
-              f"| {r['observations']} | {r['seconds']:.1f} | {trace_s} | {len(r['errors']) or 'none'} |")
+        trace_s = f'{r["trace_seconds"]:.1f}' if r['trace_seconds'] is not None else '-'
+        print(
+            f'| {i} | {r["kind"]} | `{r["trace_id"]}` | {" → ".join(r["nodes"])} | {r["llm_calls"]} '
+            f'| {r["observations"]} | {r["seconds"]:.1f} | {trace_s} | {len(r["errors"]) or "none"} |'
+        )
     for i, r in enumerate(rows, 1):
-        print(f"\n[{i}] {r['question']}\n    roots={r['roots']} nested={r['nested']} tagged={r['tagged']} "
-              f"types={r['types']}\n    errors={r['errors']}\n    answer: {r['answer'][:160]!r}")
+        print(
+            f'\n[{i}] {r["question"]}\n    roots={r["roots"]} nested={r["nested"]} tagged={r["tagged"]} '
+            f'types={r["types"]}\n    errors={r["errors"]}\n    answer: {r["answer"][:160]!r}'
+        )
 
 
 def main() -> None:
@@ -158,11 +188,13 @@ def main() -> None:
         problems.append('two questions share a trace id')
     for r in rows:
         if not (r['nested'] and r['tagged'] and r['roots'] >= 1):
-            problems.append(f"{r['kind']}: roots={r['roots']} nested={r['nested']} tagged={r['tagged']}")
+            problems.append(
+                f'{r["kind"]}: roots={r["roots"]} nested={r["nested"]} tagged={r["tagged"]}'
+            )
         if r['roots'] > (2 if r['kind'].endswith('resume') else 1):
-            problems.append(f"{r['kind']}: {r['roots']} root observations")
+            problems.append(f'{r["kind"]}: {r["roots"]} root observations')
         if missing := [n for n in r['expected'] if n not in r['nodes']]:
-            print(f"NOTE {r['kind']}: expected nodes not in trace (routing?): {missing}")
+            print(f'NOTE {r["kind"]}: expected nodes not in trace (routing?): {missing}')
     assert not problems, problems
     print('\nOK: one trace per question, steps nested under the root, tagged', TAG)
 

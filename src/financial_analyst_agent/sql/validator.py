@@ -19,6 +19,7 @@ Capas, en este orden:
 
 Uso: `poetry run python -m financial_analyst_agent.sql.validator "SQL"`.
 """
+
 import sys
 
 import sqlglot
@@ -41,9 +42,19 @@ FORBIDDEN_COMMANDS: dict[type[exp.Expression], str] = {
 # Funciones de DuckDB que leen archivos del disco o de la red. Además se
 # bloquea cualquier otra que empiece por `read_` (read_ndjson_auto, ...).
 FILE_FUNCTIONS = {
-    'read_csv', 'read_csv_auto', 'read_parquet', 'parquet_scan', 'read_json',
-    'read_json_auto', 'read_json_objects', 'read_ndjson', 'read_text',
-    'read_blob', 'read_xlsx', 'sniff_csv', 'glob',
+    'read_csv',
+    'read_csv_auto',
+    'read_parquet',
+    'parquet_scan',
+    'read_json',
+    'read_json_auto',
+    'read_json_objects',
+    'read_ndjson',
+    'read_text',
+    'read_blob',
+    'read_xlsx',
+    'sniff_csv',
+    'glob',
 }
 PATH_CHARS = ('/', '\\', '.')
 
@@ -79,8 +90,7 @@ def parse_single_statement(sql: str) -> exp.Expression:
         raise InvalidSQLError('La consulta está vacía: solo contiene ";" o comentarios.')
     if len(statements) > 1:
         raise UnsafeSQLError(
-            f'Se esperaba una sola sentencia y hay {len(statements)}; '
-            'solo se permite un SELECT.'
+            f'Se esperaba una sola sentencia y hay {len(statements)}; solo se permite un SELECT.'
         )
     return statements[0]
 

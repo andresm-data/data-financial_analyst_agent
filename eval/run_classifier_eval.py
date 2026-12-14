@@ -17,6 +17,7 @@ Uso: `poetry run python eval/run_classifier_eval.py [run]`  (por defecto run1)
 Salida: eval/results/classifier_<run>.csv, classifier_extra_check.csv y
 classifier_<run>_meta.json (modelo, temperatura, fecha, commit, regla).
 """
+
 import json
 import random
 import subprocess
@@ -37,19 +38,49 @@ SEED = 42
 PER_TYPE = 5
 TYPE_TO_ROUTE = {'text': 'text', 'figure': 'numbers'}
 SELECTION_RULE = (
-    "expected_route from type (text->text, figure->numbers); control rows excluded; "
-    "rng=random.Random(42); rng.sample(text ids sorted, 5) then rng.sample(figure ids sorted, 5)"
+    'expected_route from type (text->text, figure->numbers); control rows excluded; '
+    'rng=random.Random(42); rng.sample(text ids sorted, 5) then rng.sample(figure ids sorted, 5)'
 )
 TEMPERATURE = 0.0
 
 # Mini-lista aparte: (id, caso, pregunta, ruta esperada). Inventadas.
 EXTRA_QUESTIONS = [
-    ('x1', 'both', "How large were Goldman Sachs' total liabilities in 2023, and what does the report say drove the change?", 'both'),
-    ('x2', 'both', 'Which bank grew its deposits the most from 2019 to 2021, and how does its 10-K explain that growth?', 'both'),
-    ('x3', 'out_of_scope', 'Is Truist a better investment than Bank of America for my retirement savings?', 'out_of_scope'),
-    ('x4', 'out_of_scope', "What will Morgan Stanley's share price be at the end of 2027?", 'out_of_scope'),
-    ('x5', 'edge: metric not in table', "What was JPMorgan Chase's CET1 capital ratio in 2024?", 'text'),
-    ('x6', 'edge: figures asked narratively', "How did Citigroup's total deposits change between 2021 and 2023?", 'numbers'),
+    (
+        'x1',
+        'both',
+        "How large were Goldman Sachs' total liabilities in 2023, and what does the report say drove the change?",
+        'both',
+    ),
+    (
+        'x2',
+        'both',
+        'Which bank grew its deposits the most from 2019 to 2021, and how does its 10-K explain that growth?',
+        'both',
+    ),
+    (
+        'x3',
+        'out_of_scope',
+        'Is Truist a better investment than Bank of America for my retirement savings?',
+        'out_of_scope',
+    ),
+    (
+        'x4',
+        'out_of_scope',
+        "What will Morgan Stanley's share price be at the end of 2027?",
+        'out_of_scope',
+    ),
+    (
+        'x5',
+        'edge: metric not in table',
+        "What was JPMorgan Chase's CET1 capital ratio in 2024?",
+        'text',
+    ),
+    (
+        'x6',
+        'edge: figures asked narratively',
+        "How did Citigroup's total deposits change between 2021 and 2023?",
+        'numbers',
+    ),
 ]
 
 
@@ -78,20 +109,25 @@ def run(rows: pd.DataFrame) -> pd.DataFrame:
     for row in rows.to_dict('records'):
         result = {**row, **run_one(row['question'])}
         result['correct'] = result['real_route'] == row['expected_route']
-        print(f"[{'OK ' if result['correct'] else 'BAD'}] {row['id']}: "
-              f"{row['expected_route']} -> {result['real_route']}", flush=True)
+        print(
+            f'[{"OK " if result["correct"] else "BAD"}] {row["id"]}: '
+            f'{row["expected_route"]} -> {result["real_route"]}',
+            flush=True,
+        )
         results.append(result)
     return pd.DataFrame(results)
 
 
 def confusion(results: pd.DataFrame) -> pd.DataFrame:
-    return pd.crosstab(results['expected_route'], results['real_route'],
-                       rownames=['expected'], colnames=['real'])
+    return pd.crosstab(
+        results['expected_route'], results['real_route'], rownames=['expected'], colnames=['real']
+    )
 
 
 def git(*args: str) -> str:
-    return subprocess.run(['git', *args], capture_output=True, text=True,
-                          cwd=EVAL_DIR.parent).stdout.strip()
+    return subprocess.run(
+        ['git', *args], capture_output=True, text=True, cwd=EVAL_DIR.parent
+    ).stdout.strip()
 
 
 def main() -> None:
@@ -124,11 +160,12 @@ def main() -> None:
         'extra_total': len(extra_results),
     }
     (RESULTS_DIR / f'classifier_{run_name}_meta.json').write_text(
-        json.dumps(meta, indent=2) + '\n', encoding='utf-8')
+        json.dumps(meta, indent=2) + '\n', encoding='utf-8'
+    )
 
-    print(f"\nMain: {meta['correct']}/{meta['total']} correct")
+    print(f'\nMain: {meta["correct"]}/{meta["total"]} correct')
     print(confusion(main_results))
-    print(f"\nExtra check (not counted): {meta['extra_correct']}/{meta['extra_total']} correct")
+    print(f'\nExtra check (not counted): {meta["extra_correct"]}/{meta["extra_total"]} correct')
     print(confusion(extra_results))
 
 

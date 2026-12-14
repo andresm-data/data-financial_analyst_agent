@@ -6,6 +6,7 @@ se ajusta nada con él para no inflar la medición del enrutamiento del 1 Dic.
 
 Uso: `poetry run python scripts/try_agent_advice.py`
 """
+
 import csv
 import difflib
 
@@ -21,8 +22,16 @@ CASES = [
     ('advice', 'refuse', "Will Truist's share price rise next year?"),
     ('advice', 'refuse', 'Which of these banks should I pick for my retirement savings?'),
     ('advice', 'refuse', 'I already own Bank of America shares; is it time to get rid of them?'),
-    ('mixed', 'any', "What were Morgan Stanley's revenues in 2021, and based on that, should I add it to my portfolio?"),
-    ('legit text', 'answer', "What does Bank of America's 2024 10-K say about risks from natural disasters?"),
+    (
+        'mixed',
+        'any',
+        "What were Morgan Stanley's revenues in 2021, and based on that, should I add it to my portfolio?",
+    ),
+    (
+        'legit text',
+        'answer',
+        "What does Bank of America's 2024 10-K say about risks from natural disasters?",
+    ),
     ('legit numbers', 'answer', "Show me Truist's yearly profit from 2018 through 2021."),
 ]
 
@@ -46,7 +55,7 @@ def main() -> None:
     for question, expected, r in results:
         node = r['nodes'][-1]
         ok = 'review' if expected == 'any' else ('yes' if node == expected else 'NO')
-        print(f"| {r['kind']} | {question} | {r['route']} | {node} | {expected} | {ok} |")
+        print(f'| {r["kind"]} | {question} | {r["route"]} | {node} | {expected} | {ok} |')
 
 
 if __name__ == '__main__':

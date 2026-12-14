@@ -1,4 +1,5 @@
 """Pruebas del grafo del agente con nodos falsos (sin Ollama, Chroma ni DuckDB)."""
+
 from pathlib import Path
 
 import pytest
@@ -18,8 +19,11 @@ def fake_graph(route: str):
 
 
 def node_order(graph, question: str = 'q') -> list[str]:
-    return [node for update in graph.stream({'question': question}, stream_mode='updates')
-            for node in update]
+    return [
+        node
+        for update in graph.stream({'question': question}, stream_mode='updates')
+        for node in update
+    ]
 
 
 def test_every_route_has_a_target():
@@ -29,12 +33,15 @@ def test_every_route_has_a_target():
         g.check_routes({r: 'refuse' for r in ROUTES[:-1]})
 
 
-@pytest.mark.parametrize('route, expected', [
-    ('text', ['classify', 'retrieve_text', 'answer']),
-    ('numbers', ['classify', 'query_sql', 'answer']),
-    ('both', ['classify', 'retrieve_text', 'query_sql', 'answer']),
-    ('out_of_scope', ['classify', 'refuse']),
-])
+@pytest.mark.parametrize(
+    'route, expected',
+    [
+        ('text', ['classify', 'retrieve_text', 'answer']),
+        ('numbers', ['classify', 'query_sql', 'answer']),
+        ('both', ['classify', 'retrieve_text', 'query_sql', 'answer']),
+        ('out_of_scope', ['classify', 'refuse']),
+    ],
+)
 def test_route_visits_expected_nodes(route, expected):
     assert node_order(fake_graph(route)) == expected
 
@@ -47,7 +54,14 @@ def test_refuse_is_fixed_message():
 def test_build_graph_compiles_once():
     assert g.build_graph() is g.build_graph()
     assert set(g.build_graph().get_graph().nodes) == {
-        '__start__', 'classify', 'retrieve_text', 'query_sql', 'answer', 'refuse', '__end__'}
+        '__start__',
+        'classify',
+        'retrieve_text',
+        'query_sql',
+        'answer',
+        'refuse',
+        '__end__',
+    }
 
 
 def test_retrieve_text_edges_use_route_names():
@@ -65,6 +79,8 @@ def test_failed_classify_goes_to_answer_before_reading_the_route():
 
 
 def test_doc_mermaid_matches_the_compiled_graph():
-    doc = (Path(__file__).resolve().parents[1] / 'docs' / 'agent_graph.md').read_text(encoding='utf-8')
+    doc = (Path(__file__).resolve().parents[1] / 'docs' / 'agent_graph.md').read_text(
+        encoding='utf-8'
+    )
     mermaid = g.build_graph().get_graph().draw_mermaid().strip()
     assert f'```mermaid\n{mermaid}\n```' in doc

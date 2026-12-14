@@ -1,4 +1,5 @@
 """Pruebas de la comprobación de búsqueda (embeddings falsos, sin modelo)."""
+
 from langchain_core.documents import Document
 from langchain_core.embeddings import DeterministicFakeEmbedding
 
@@ -10,8 +11,13 @@ QUESTION = sc.Question('How did deposits change?', 'BAC', 2023)
 
 def chunk(ticker, year, text='Deposits fell.', **overrides):
     meta = {key: 'x' for key in sc.REQUIRED_METADATA}
-    meta.update(ticker=ticker, fiscal_year=year, chunk_index=0,
-                chunk_id=f'{ticker}_{year}_mdna_0000', **overrides)
+    meta.update(
+        ticker=ticker,
+        fiscal_year=year,
+        chunk_index=0,
+        chunk_id=f'{ticker}_{year}_mdna_0000',
+        **overrides,
+    )
     return Document(text, metadata=meta)
 
 

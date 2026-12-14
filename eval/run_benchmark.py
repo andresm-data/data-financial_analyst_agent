@@ -67,6 +67,7 @@ Uso:
         --output eval/results/dev/local_smoke.csv
     poetry run python eval/run_benchmark.py --recompute-costs eval/results/api.csv
 """
+
 import argparse
 import csv
 import json
@@ -98,10 +99,29 @@ DEFAULT_MAX_COST_USD = 1.00
 WARMUP_QUESTION = 'In one sentence, what is a 10-K annual report?'
 
 COLUMNS = [
-    'id', 'type', 'question', 'expected_route', 'route', 'answer', 'sql', 'sources',
-    'contexts_json', 'time_s', 'llm_calls', 'input_tokens', 'output_tokens', 'total_tokens',
-    'cost_usd', 'tokens_incomplete', 'error', 'bad_args', 'bad_sql', 'sql_attempts', 'wrong_route',
-    'profile', 'model',
+    'id',
+    'type',
+    'question',
+    'expected_route',
+    'route',
+    'answer',
+    'sql',
+    'sources',
+    'contexts_json',
+    'time_s',
+    'llm_calls',
+    'input_tokens',
+    'output_tokens',
+    'total_tokens',
+    'cost_usd',
+    'tokens_incomplete',
+    'error',
+    'bad_args',
+    'bad_sql',
+    'sql_attempts',
+    'wrong_route',
+    'profile',
+    'model',
 ]
 
 logger = logging.getLogger('run_benchmark')
@@ -126,7 +146,9 @@ class TokenCounter(UsageMetadataCallbackHandler):
         self.output_tokens = 0
         self.total_tokens = 0
 
-    def on_chat_model_start(self, serialized: dict, messages: list, *, run_id: UUID, **kwargs: Any) -> None:
+    def on_chat_model_start(
+        self, serialized: dict, messages: list, *, run_id: UUID, **kwargs: Any
+    ) -> None:
         with self._count_lock:
             self.calls += 1
 
@@ -136,8 +158,14 @@ class TokenCounter(UsageMetadataCallbackHandler):
 
     def on_llm_end(self, response: LLMResult, **kwargs: Any) -> None:
         super().on_llm_end(response, **kwargs)
-        generation = response.generations[0][0] if response.generations and response.generations[0] else None
-        usage = getattr(generation.message, 'usage_metadata', None) if isinstance(generation, ChatGeneration) else None
+        generation = (
+            response.generations[0][0] if response.generations and response.generations[0] else None
+        )
+        usage = (
+            getattr(generation.message, 'usage_metadata', None)
+            if isinstance(generation, ChatGeneration)
+            else None
+        )
         if not usage:
             return
         with self._count_lock:
@@ -163,6 +191,7 @@ register_configure_hook(_counter_var, inheritable=True)
 
 def counting():
     """Context manager: un `TokenCounter` nuevo activo para las llamadas de dentro."""
+
     class _Counting:
         def __enter__(self) -> TokenCounter:
             self.counter = TokenCounter()
@@ -242,21 +271,27 @@ def recompute_costs(path: Path) -> float:
 
 def git_commit() -> str:
     try:
-        sha = subprocess.run(['git', 'rev-parse', 'HEAD'], cwd=ROOT, capture_output=True,
-                             text=True, check=True).stdout.strip()
-        dirty = subprocess.run(['git', 'status', '--porcelain'], cwd=ROOT, capture_output=True,
-                               text=True, check=True).stdout.strip()
+        sha = subprocess.run(
+            ['git', 'rev-parse', 'HEAD'], cwd=ROOT, capture_output=True, text=True, check=True
+        ).stdout.strip()
+        dirty = subprocess.run(
+            ['git', 'status', '--porcelain'], cwd=ROOT, capture_output=True, text=True, check=True
+        ).stdout.strip()
         return f'{sha}-dirty' if dirty else sha
-    except (OSError, subprocess.CalledProcessError):
+    except OSError, subprocess.CalledProcessError:
         return 'unknown'
 
 
 # =============================================================================
 def error_text(state: dict) -> str:
     """Errores de la ejecución como texto fijo: `nodo: causa; ...` (sin mensajes internos)."""
-    from financial_analyst_agent.agent.run import NEEDS_APPROVAL, RECURSION_MESSAGE, UNEXPECTED_MESSAGE
+    from financial_analyst_agent.agent.run import (
+        NEEDS_APPROVAL,
+        RECURSION_MESSAGE,
+        UNEXPECTED_MESSAGE,
+    )
 
-    items = [f"{e['node']}: {e['cause']}" for e in state.get('error') or []]
+    items = [f'{e["node"]}: {e["cause"]}' for e in state.get('error') or []]
     if state.get('status') == NEEDS_APPROVAL:
         items.append('run: stopped waiting for approval')
     if state.get('answer') == RECURSION_MESSAGE:
@@ -283,9 +318,17 @@ def error_counts(state: dict, expected_route: str) -> dict:
 
 
 def sources_json(state: dict) -> str:
-    return json.dumps([{'company': s.get('company'), 'fiscal_year': s.get('fiscal_year'),
-                        'section': s.get('section')} for s in state.get('sources') or []],
-                      ensure_ascii=False)
+    return json.dumps(
+        [
+            {
+                'company': s.get('company'),
+                'fiscal_year': s.get('fiscal_year'),
+                'section': s.get('section'),
+            }
+            for s in state.get('sources') or []
+        ],
+        ensure_ascii=False,
+    )
 
 
 def contexts_json(state: dict) -> str:
@@ -299,7 +342,9 @@ def run_question(row: dict, run_agent, recursion_limit: int) -> dict:
     with counting() as counter:
         start = time.perf_counter()
         try:
-            state = run_agent(row['question'], recursion_limit=recursion_limit, require_sql_approval=False)
+            state = run_agent(
+                row['question'], recursion_limit=recursion_limit, require_sql_approval=False
+            )
             error = error_text(state)
         except Exception as exc:  # run_agent no debería lanzar, pero la corrida sigue igual
             logger.exception('Question %s failed', row['id'])
@@ -307,13 +352,21 @@ def run_question(row: dict, run_agent, recursion_limit: int) -> dict:
         elapsed = time.perf_counter() - start
 
     return {
-        'id': row['id'], 'type': row['type'], 'question': row['question'],
+        'id': row['id'],
+        'type': row['type'],
+        'question': row['question'],
         'expected_route': row.get('expected_route') or '',
-        'route': state.get('route') or '', 'answer': state.get('answer') or '',
-        'sql': state.get('sql') or '', 'sources': sources_json(state), 'contexts_json': contexts_json(state),
-        'time_s': round(elapsed, 3), 'llm_calls': counter.calls,
-        'input_tokens': counter.input_tokens, 'output_tokens': counter.output_tokens,
-        'total_tokens': counter.total_tokens, 'tokens_incomplete': counter.incomplete,
+        'route': state.get('route') or '',
+        'answer': state.get('answer') or '',
+        'sql': state.get('sql') or '',
+        'sources': sources_json(state),
+        'contexts_json': contexts_json(state),
+        'time_s': round(elapsed, 3),
+        'llm_calls': counter.calls,
+        'input_tokens': counter.input_tokens,
+        'output_tokens': counter.output_tokens,
+        'total_tokens': counter.total_tokens,
+        'tokens_incomplete': counter.incomplete,
         'error': error,
         **error_counts(state, row.get('expected_route') or ''),
     }
@@ -335,8 +388,9 @@ def write_meta(path: Path, meta: dict) -> None:
     path.write_text(json.dumps(meta, indent=2, ensure_ascii=False) + '\n', encoding='utf-8')
 
 
-def run_loop(pending: list[dict], run_one, save, max_cost_usd: float,
-             spent: float = 0.0) -> tuple[int, float, str | None]:
+def run_loop(
+    pending: list[dict], run_one, save, max_cost_usd: float, spent: float = 0.0
+) -> tuple[int, float, str | None]:
     """Ejecuta las preguntas con tope de costo; devuelve (ejecutadas, costo acumulado, motivo de parada).
 
     El tope se comprueba antes de cada pregunta: la que lo supera se guarda
@@ -345,8 +399,14 @@ def run_loop(pending: list[dict], run_one, save, max_cost_usd: float,
     executed = 0
     for n, question in enumerate(pending, 1):
         if spent > max_cost_usd:
-            return executed, spent, (f'max cost reached: {spent:.6f} USD > {max_cost_usd} USD, '
-                                     f'stopped before id {question["id"]}')
+            return (
+                executed,
+                spent,
+                (
+                    f'max cost reached: {spent:.6f} USD > {max_cost_usd} USD, '
+                    f'stopped before id {question["id"]}'
+                ),
+            )
         row = run_one(question)
         row['cost_usd'] = row_cost(row)
         spent += row['cost_usd']
@@ -380,10 +440,17 @@ def summarize(rows: list[dict]) -> dict:
 
     return {
         'questions': n,
-        'latency_s': {'mean': round(statistics.mean(times), 2), 'median': round(statistics.median(times), 2),
-                      'p95': round(percentile(times, 0.95), 2)},
-        'tokens': {'total': sum(tokens), 'mean': round(sum(tokens) / n, 1),
-                   'input_total': total('input_tokens'), 'output_total': total('output_tokens')},
+        'latency_s': {
+            'mean': round(statistics.mean(times), 2),
+            'median': round(statistics.median(times), 2),
+            'p95': round(percentile(times, 0.95), 2),
+        },
+        'tokens': {
+            'total': sum(tokens),
+            'mean': round(sum(tokens) / n, 1),
+            'input_total': total('input_tokens'),
+            'output_total': total('output_tokens'),
+        },
         'cost_usd': {'total': round(sum(costs), 8), 'per_question': round(sum(costs) / n, 8)},
         'llm_calls': total('llm_calls'),
         'rows_tokens_incomplete': sum(str(r['tokens_incomplete']) == 'True' for r in rows),
@@ -402,14 +469,24 @@ def print_summary(summary: dict) -> None:
         return
     lat, tok, cost = summary['latency_s'], summary['tokens'], summary['cost_usd']
     print('\n=== Summary ===')
-    print(f"questions run:   {summary['questions']}")
-    print(f"latency (s):     mean {lat['mean']:.1f}  median {lat['median']:.1f}  p95 {lat['p95']:.1f}")
-    print(f"tokens:          total {tok['total']}  mean {tok['mean']:.0f}  "
-          f"(input {tok['input_total']}, output {tok['output_total']}, {summary['llm_calls']} model calls)")
-    print(f"cost (USD):      total {cost['total']:.6f}  per question {cost['per_question']:.6f}  (list price, upper bound)")
-    print(f"tokens incomplete rows: {summary['rows_tokens_incomplete']}   rows with error: {summary['rows_with_error']}")
-    print(f"bad_args: {summary['bad_args']}   bad_sql: {summary['bad_sql']} of {summary['sql_attempts']} SQL attempts   "
-          f"wrong_route: {summary['wrong_route']} of {summary['routed_questions']}")
+    print(f'questions run:   {summary["questions"]}')
+    print(
+        f'latency (s):     mean {lat["mean"]:.1f}  median {lat["median"]:.1f}  p95 {lat["p95"]:.1f}'
+    )
+    print(
+        f'tokens:          total {tok["total"]}  mean {tok["mean"]:.0f}  '
+        f'(input {tok["input_total"]}, output {tok["output_total"]}, {summary["llm_calls"]} model calls)'
+    )
+    print(
+        f'cost (USD):      total {cost["total"]:.6f}  per question {cost["per_question"]:.6f}  (list price, upper bound)'
+    )
+    print(
+        f'tokens incomplete rows: {summary["rows_tokens_incomplete"]}   rows with error: {summary["rows_with_error"]}'
+    )
+    print(
+        f'bad_args: {summary["bad_args"]}   bad_sql: {summary["bad_sql"]} of {summary["sql_attempts"]} SQL attempts   '
+        f'wrong_route: {summary["wrong_route"]} of {summary["routed_questions"]}'
+    )
 
 
 # =============================================================================
@@ -418,12 +495,24 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument('--profile', help='perfil de config/models.yaml (local o api)')
     parser.add_argument('--output', type=Path, help='CSV de salida')
     parser.add_argument('--ids', help='ids a ejecutar, p. ej. 1,14,26-28 (por defecto 1-40)')
-    parser.add_argument('--resume', action='store_true', help='salta los ids que ya están en --output')
-    parser.add_argument('--trace', action='store_true', help='envía trazas a Langfuse (apagado por defecto)')
-    parser.add_argument('--max-cost-usd', type=float, default=DEFAULT_MAX_COST_USD,
-                        help=f'tope de costo acumulado en USD (por defecto {DEFAULT_MAX_COST_USD:.2f})')
-    parser.add_argument('--recompute-costs', type=Path, metavar='CSV',
-                        help='recalcula cost_usd de un CSV guardado y termina, sin ejecutar el agente')
+    parser.add_argument(
+        '--resume', action='store_true', help='salta los ids que ya están en --output'
+    )
+    parser.add_argument(
+        '--trace', action='store_true', help='envía trazas a Langfuse (apagado por defecto)'
+    )
+    parser.add_argument(
+        '--max-cost-usd',
+        type=float,
+        default=DEFAULT_MAX_COST_USD,
+        help=f'tope de costo acumulado en USD (por defecto {DEFAULT_MAX_COST_USD:.2f})',
+    )
+    parser.add_argument(
+        '--recompute-costs',
+        type=Path,
+        metavar='CSV',
+        help='recalcula cost_usd de un CSV guardado y termina, sin ejecutar el agente',
+    )
     args = parser.parse_args(argv)
     if not args.recompute_costs and not (args.profile and args.output):
         parser.error('--profile and --output are required (unless --recompute-costs)')
@@ -438,7 +527,9 @@ def main(argv: list[str] | None = None) -> None:
             total = recompute_costs(args.recompute_costs)
         except PricingError as exc:
             raise SystemExit(str(exc)) from exc
-        print(f'cost_usd recomputed with pricing version {pricing_version()}: total {total:.6f} USD')
+        print(
+            f'cost_usd recomputed with pricing version {pricing_version()}: total {total:.6f} USD'
+        )
         return
 
     # Antes de importar el agente: `load_dotenv` no sobrescribe variables ya puestas.
@@ -471,19 +562,29 @@ def main(argv: list[str] | None = None) -> None:
     meta = {
         'started_at': datetime.now(timezone.utc).isoformat(timespec='seconds'),
         'commit': git_commit(),
-        'profile': args.profile, 'provider': settings['provider'], 'model': settings['model'],
-        'temperature': settings['temperature'], 'recursion_limit': RECURSION_LIMIT,
-        'require_sql_approval': False, 'trace': args.trace,
-        'pricing_version': pricing_version(), 'max_cost_usd': args.max_cost_usd,
+        'profile': args.profile,
+        'provider': settings['provider'],
+        'model': settings['model'],
+        'temperature': settings['temperature'],
+        'recursion_limit': RECURSION_LIMIT,
+        'require_sql_approval': False,
+        'trace': args.trace,
+        'pricing_version': pricing_version(),
+        'max_cost_usd': args.max_cost_usd,
         'questions_csv': str(QUESTIONS_CSV.relative_to(ROOT)),
-        'n_questions': len(questions), 'ids': [int(q['id']) for q in questions],
-        'resumed_skipped_ids': sorted(skip), 'warmup_question': WARMUP_QUESTION,
-        'trace_ids': {}, 'stopped_reason': None,
+        'n_questions': len(questions),
+        'ids': [int(q['id']) for q in questions],
+        'resumed_skipped_ids': sorted(skip),
+        'warmup_question': WARMUP_QUESTION,
+        'trace_ids': {},
+        'stopped_reason': None,
     }
     write_meta(meta_path, meta)
 
-    print(f'profile={args.profile} model={settings["model"]} questions={len(pending)} '
-          f'(skipped {len(skip)}) output={output}')
+    print(
+        f'profile={args.profile} model={settings["model"]} questions={len(pending)} '
+        f'(skipped {len(skip)}) output={output}'
+    )
     print('Warm-up (not saved)...', flush=True)
     warm = time.perf_counter()
     run_agent(WARMUP_QUESTION, recursion_limit=RECURSION_LIMIT, require_sql_approval=False)
@@ -494,20 +595,24 @@ def main(argv: list[str] | None = None) -> None:
         if args.trace:
             meta['trace_ids'][row['id']] = observability.last_trace_id()
             write_meta(meta_path, meta)
-        print(f"[{n}/{len(pending)}] id={row['id']} route={row['route'] or '-'} "
-              f"time={row['time_s']:.1f}s calls={row['llm_calls']} tokens={row['total_tokens']} "
-              f"cost={row['cost_usd']:.6f}"
-              f"{' (incomplete)' if row['tokens_incomplete'] else ''} error={row['error'] or '-'}",
-              flush=True)
+        print(
+            f'[{n}/{len(pending)}] id={row["id"]} route={row["route"] or "-"} '
+            f'time={row["time_s"]:.1f}s calls={row["llm_calls"]} tokens={row["total_tokens"]} '
+            f'cost={row["cost_usd"]:.6f}'
+            f'{" (incomplete)" if row["tokens_incomplete"] else ""} error={row["error"] or "-"}',
+            flush=True,
+        )
 
     def run_one(question: dict) -> dict:
         row = run_question(question, run_agent, RECURSION_LIMIT)
         row.update(profile=args.profile, model=settings['model'])
         return row
 
-    executed, spent, meta['stopped_reason'] = run_loop(pending, run_one, save, args.max_cost_usd, spent)
+    executed, spent, meta['stopped_reason'] = run_loop(
+        pending, run_one, save, args.max_cost_usd, spent
+    )
     if meta['stopped_reason']:
-        print(f"STOP: {meta['stopped_reason']}")
+        print(f'STOP: {meta["stopped_reason"]}')
 
     meta['finished_at'] = datetime.now(timezone.utc).isoformat(timespec='seconds')
     meta['n_executed'] = executed

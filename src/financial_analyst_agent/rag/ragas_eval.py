@@ -32,6 +32,7 @@ el juez, la versión de ragas y, por métrica, las filas no puntuables (sin
 fragmentos no hay fidelidad), los NaN que quedaron y dos medias: la de las
 filas puntuadas (con su n) y la que cuenta como 0 las no puntuables.
 """
+
 import argparse
 import json
 import math
@@ -67,9 +68,22 @@ JUDGE_TIMEOUT = 900
 
 METRICS = ['faithfulness', 'answer_relevancy']
 RESULT_COLUMNS = [
-    'id', 'question', 'answer', 'no_answer', 'n_contexts', *METRICS, 'error',
-    'chunk_size', 'chunk_overlap', 'k', 'chroma_dir',
-    'generator_model', 'judge_model', 'judge_temperature', 'embeddings_model', 'run_date',
+    'id',
+    'question',
+    'answer',
+    'no_answer',
+    'n_contexts',
+    *METRICS,
+    'error',
+    'chunk_size',
+    'chunk_overlap',
+    'k',
+    'chroma_dir',
+    'generator_model',
+    'judge_model',
+    'judge_temperature',
+    'embeddings_model',
+    'run_date',
 ]
 
 
@@ -80,8 +94,9 @@ def load_text_questions(path: Path = QUESTIONS_FILE) -> pd.DataFrame:
     return questions[questions['type'] == 'text'].sort_values('id').reset_index(drop=True)
 
 
-def select_questions(questions: pd.DataFrame, ids: list[int] | None = None,
-                     limit: int | None = None) -> pd.DataFrame:
+def select_questions(
+    questions: pd.DataFrame, ids: list[int] | None = None, limit: int | None = None
+) -> pd.DataFrame:
     """Subconjunto para corridas más cortas: por `id` exactos o las primeras N.
 
     Un `id` que no está en `questions` es un error, para no comparar en
@@ -133,10 +148,15 @@ def answer_all(chain_factory, questions: pd.DataFrame, path: Path) -> list[dict]
         path.parent.mkdir(parents=True, exist_ok=True)
         for n, row in enumerate(pending.itertuples(), 1):
             start = time.perf_counter()
-            saved[row.id] = {'id': int(row.id), 'question': row.question,
-                             **answer_question(chain, row.question)}
-            print(f'[{n}/{len(pending)}] id={row.id} {time.perf_counter() - start:.0f} s '
-                  f'{saved[row.id]["error"] or saved[row.id]["answer"][:80]!r}')
+            saved[row.id] = {
+                'id': int(row.id),
+                'question': row.question,
+                **answer_question(chain, row.question),
+            }
+            print(
+                f'[{n}/{len(pending)}] id={row.id} {time.perf_counter() - start:.0f} s '
+                f'{saved[row.id]["error"] or saved[row.id]["answer"][:80]!r}'
+            )
             # Se reescribe el archivo entero para no dejar intentos fallidos repetidos.
             with path.open('w', encoding='utf-8') as f:
                 for item in sorted(saved.values(), key=lambda r: r['id']):
@@ -157,14 +177,20 @@ def get_judge(model: str = JUDGE_MODEL):
 
     from financial_analyst_agent.llm import DEFAULT_BASE_URL
 
-    return LangchainLLMWrapper(ChatOllama(
-        model=model, temperature=JUDGE_TEMPERATURE, num_ctx=JUDGE_NUM_CTX,
-        format='json', base_url=os.getenv('OLLAMA_BASE_URL') or DEFAULT_BASE_URL,
-    ))
+    return LangchainLLMWrapper(
+        ChatOllama(
+            model=model,
+            temperature=JUDGE_TEMPERATURE,
+            num_ctx=JUDGE_NUM_CTX,
+            format='json',
+            base_url=os.getenv('OLLAMA_BASE_URL') or DEFAULT_BASE_URL,
+        )
+    )
 
 
-def score(answers: list[dict], judge_model: str = JUDGE_MODEL,
-          metrics: list[str] = METRICS) -> pd.DataFrame:
+def score(
+    answers: list[dict], judge_model: str = JUDGE_MODEL, metrics: list[str] = METRICS
+) -> pd.DataFrame:
     """Puntajes de `metrics` (por defecto las dos) de cada respuesta, en el mismo orden.
 
     Las preguntas que fallaron en la cadena no se mandan al juez y quedan con
@@ -181,11 +207,16 @@ def score(answers: list[dict], judge_model: str = JUDGE_MODEL,
     if not ok or not metrics:
         return scores
 
-    dataset = EvaluationDataset.from_list([
-        {'user_input': answers[i]['question'], 'response': answers[i]['answer'],
-         'retrieved_contexts': answers[i]['contexts']}
-        for i in ok
-    ])
+    dataset = EvaluationDataset.from_list(
+        [
+            {
+                'user_input': answers[i]['question'],
+                'response': answers[i]['answer'],
+                'retrieved_contexts': answers[i]['contexts'],
+            }
+            for i in ok
+        ]
+    )
     metric_classes = {'faithfulness': Faithfulness, 'answer_relevancy': ResponseRelevancy}
     result = evaluate(
         dataset,
@@ -201,19 +232,22 @@ def score(answers: list[dict], judge_model: str = JUDGE_MODEL,
 
 
 # =============================================================================
-def build_results(answers: list[dict], scores: pd.DataFrame, run_date: str,
-                  judge_model: str = JUDGE_MODEL) -> pd.DataFrame:
+def build_results(
+    answers: list[dict], scores: pd.DataFrame, run_date: str, judge_model: str = JUDGE_MODEL
+) -> pd.DataFrame:
     """Una fila por pregunta con sus puntajes y la configuración del experimento."""
     config = load_chunking_config()
-    results = pd.DataFrame({
-        'id': [row['id'] for row in answers],
-        'question': [row['question'] for row in answers],
-        'answer': [row['answer'] for row in answers],
-        'no_answer': [not row['error'] and is_no_answer(row['answer']) for row in answers],
-        'n_contexts': [len(row['contexts']) for row in answers],
-        **{metric: scores[metric].to_numpy() for metric in METRICS},
-        'error': [row['error'] for row in answers],
-    })
+    results = pd.DataFrame(
+        {
+            'id': [row['id'] for row in answers],
+            'question': [row['question'] for row in answers],
+            'answer': [row['answer'] for row in answers],
+            'no_answer': [not row['error'] and is_no_answer(row['answer']) for row in answers],
+            'n_contexts': [len(row['contexts']) for row in answers],
+            **{metric: scores[metric].to_numpy() for metric in METRICS},
+            'error': [row['error'] for row in answers],
+        }
+    )
     results = results.assign(
         chunk_size=config.chunk_size,
         chunk_overlap=config.chunk_overlap,
@@ -230,7 +264,7 @@ def build_results(answers: list[dict], scores: pd.DataFrame, run_date: str,
 
 def summary(results: pd.DataFrame) -> str:
     """Promedio de cada métrica, cuántas preguntas tienen NaN y cuáles, y abstenciones."""
-    lines = [f"I do not know: {int(results['no_answer'].sum())}/{len(results)}"]
+    lines = [f'I do not know: {int(results["no_answer"].sum())}/{len(results)}']
     for metric in METRICS:
         missing = results.loc[results[metric].isna(), 'id'].tolist()
         lines.append(
@@ -243,10 +277,22 @@ def summary(results: pd.DataFrame) -> str:
 # =============================================================================
 # Puntuar un CSV de eval/run_benchmark.py sin volver a ejecutar el agente.
 BENCHMARK_COLUMNS = [
-    'id', 'question', 'route', 'answer', 'no_answer', 'n_contexts', *METRICS,
-    'faithfulness_scorable', 'answer_relevancy_scorable', 'attempts',
-    'generator_profile', 'generator_model', 'judge_model', 'judge_temperature',
-    'embeddings_model', 'run_date',
+    'id',
+    'question',
+    'route',
+    'answer',
+    'no_answer',
+    'n_contexts',
+    *METRICS,
+    'faithfulness_scorable',
+    'answer_relevancy_scorable',
+    'attempts',
+    'generator_profile',
+    'generator_model',
+    'judge_model',
+    'judge_temperature',
+    'embeddings_model',
+    'run_date',
 ]
 
 
@@ -254,11 +300,19 @@ def load_benchmark_answers(path: Path) -> list[dict]:
     """Filas `type = text` de un CSV del benchmark, con `answer` y `contexts_json` guardados."""
     rows = pd.read_csv(path, dtype=str, keep_default_na=False)
     rows = rows[rows['type'] == 'text'].assign(id=lambda d: d['id'].astype(int)).sort_values('id')
-    return [{
-        'id': int(r['id']), 'question': r['question'], 'route': r['route'],
-        'answer': r['answer'], 'contexts': json.loads(r['contexts_json'] or '[]'),
-        'profile': r['profile'], 'model': r['model'], 'error': '',
-    } for _, r in rows.iterrows()]
+    return [
+        {
+            'id': int(r['id']),
+            'question': r['question'],
+            'route': r['route'],
+            'answer': r['answer'],
+            'contexts': json.loads(r['contexts_json'] or '[]'),
+            'profile': r['profile'],
+            'model': r['model'],
+            'error': '',
+        }
+        for _, r in rows.iterrows()
+    ]
 
 
 def scorable_metrics(row: dict) -> list[str]:
@@ -273,8 +327,9 @@ def scorable_metrics(row: dict) -> list[str]:
     return [m for m in METRICS if m != 'faithfulness' or row['contexts']]
 
 
-def score_benchmark(answers: list[dict], output: Path, judge_model: str, run_date: str,
-                    scorer=score) -> pd.DataFrame:
+def score_benchmark(
+    answers: list[dict], output: Path, judge_model: str, run_date: str, scorer=score
+) -> pd.DataFrame:
     """Puntúa fila a fila, guarda tras cada una y reintenta una vez las que dieron NaN.
 
     Retoma: las filas ya guardadas en `output` no se repiten (las que tienen
@@ -287,7 +342,9 @@ def score_benchmark(answers: list[dict], output: Path, judge_model: str, run_dat
         saved = {int(r['id']): r.to_dict() for _, r in previous.iterrows()}
 
     def save() -> None:
-        table = pd.DataFrame([saved[a['id']] for a in answers if a['id'] in saved], columns=BENCHMARK_COLUMNS)
+        table = pd.DataFrame(
+            [saved[a['id']] for a in answers if a['id'] in saved], columns=BENCHMARK_COLUMNS
+        )
         tmp = output.with_name(output.name + '.tmp')
         table.to_csv(tmp, index=False)
         tmp.replace(output)
@@ -296,22 +353,32 @@ def score_benchmark(answers: list[dict], output: Path, judge_model: str, run_dat
         start = time.perf_counter()
         scores = scorer([row], judge_model, metrics).iloc[0]
         entry = saved.get(row['id']) or {
-            'id': row['id'], 'question': row['question'], 'route': row['route'],
-            'answer': row['answer'], 'no_answer': is_no_answer(row['answer']),
-            'n_contexts': len(row['contexts']), **{m: math.nan for m in METRICS},
+            'id': row['id'],
+            'question': row['question'],
+            'route': row['route'],
+            'answer': row['answer'],
+            'no_answer': is_no_answer(row['answer']),
+            'n_contexts': len(row['contexts']),
+            **{m: math.nan for m in METRICS},
             'faithfulness_scorable': 'faithfulness' in scorable_metrics(row),
             'answer_relevancy_scorable': 'answer_relevancy' in scorable_metrics(row),
-            'generator_profile': row['profile'], 'generator_model': row['model'],
-            'judge_model': judge_model, 'judge_temperature': JUDGE_TEMPERATURE,
-            'embeddings_model': EMBEDDINGS_MODEL, 'run_date': run_date,
+            'generator_profile': row['profile'],
+            'generator_model': row['model'],
+            'judge_model': judge_model,
+            'judge_temperature': JUDGE_TEMPERATURE,
+            'embeddings_model': EMBEDDINGS_MODEL,
+            'run_date': run_date,
         }
         for m in metrics:
             entry[m] = scores[m]
         entry['attempts'] = attempt
         saved[row['id']] = entry
         save()
-        print(f"id={row['id']} attempt={attempt} {time.perf_counter() - start:.0f} s "
-              + ' '.join(f'{m}={entry[m]:.3f}' for m in METRICS), flush=True)
+        print(
+            f'id={row["id"]} attempt={attempt} {time.perf_counter() - start:.0f} s '
+            + ' '.join(f'{m}={entry[m]:.3f}' for m in METRICS),
+            flush=True,
+        )
 
     output.parent.mkdir(parents=True, exist_ok=True)
     for row in answers:
@@ -332,8 +399,11 @@ def benchmark_summary(results: pd.DataFrame) -> dict:
     n en `n_scored`). `mean_unscorable_as_zero` divide entre todas las filas
     y cuenta como 0 las no puntuables y las que quedaron en NaN.
     """
-    out = {'rows': len(results), 'no_answer': int(results['no_answer'].astype(bool).sum()),
-           'retried_ids': results.loc[results['attempts'] == 2, 'id'].tolist()}
+    out = {
+        'rows': len(results),
+        'no_answer': int(results['no_answer'].astype(bool).sum()),
+        'retried_ids': results.loc[results['attempts'] == 2, 'id'].tolist(),
+    }
     for m in METRICS:
         scorable = results[f'{m}_scorable'].astype(bool)
         values = results[m]
@@ -358,10 +428,12 @@ def score_benchmark_file(source: Path, output: Path, judge_model: str) -> dict:
     answers = load_benchmark_answers(source)
     source_meta_path = source.with_name(source.name + '.meta.json')
     source_meta = json.loads(source_meta_path.read_text()) if source_meta_path.exists() else {}
-    commit = subprocess.run(['git', 'rev-parse', 'HEAD'], cwd=PROJECT_ROOT,
-                            capture_output=True, text=True).stdout.strip()
-    dirty = subprocess.run(['git', 'status', '--porcelain'], cwd=PROJECT_ROOT,
-                           capture_output=True, text=True).stdout.strip()
+    commit = subprocess.run(
+        ['git', 'rev-parse', 'HEAD'], cwd=PROJECT_ROOT, capture_output=True, text=True
+    ).stdout.strip()
+    dirty = subprocess.run(
+        ['git', 'status', '--porcelain'], cwd=PROJECT_ROOT, capture_output=True, text=True
+    ).stdout.strip()
     meta = {
         'started_at': time.strftime('%Y-%m-%dT%H:%M:%S%z'),
         'scoring_commit': f'{commit}-dirty' if dirty else commit,
@@ -370,21 +442,31 @@ def score_benchmark_file(source: Path, output: Path, judge_model: str) -> dict:
         'source_commit': source_meta.get('commit'),
         'generator_profile': answers[0]['profile'] if answers else None,
         'generator_model': answers[0]['model'] if answers else None,
-        'judge_model': judge_model, 'judge_provider': 'ollama',
-        'judge_temperature': JUDGE_TEMPERATURE, 'judge_num_ctx': JUDGE_NUM_CTX,
-        'judge_format': 'json', 'embeddings_model': EMBEDDINGS_MODEL,
-        'metrics': METRICS, 'ragas_version': version('ragas'),
-        'questions': 'type = text', 'n_rows': len(answers),
+        'judge_model': judge_model,
+        'judge_provider': 'ollama',
+        'judge_temperature': JUDGE_TEMPERATURE,
+        'judge_num_ctx': JUDGE_NUM_CTX,
+        'judge_format': 'json',
+        'embeddings_model': EMBEDDINGS_MODEL,
+        'metrics': METRICS,
+        'ragas_version': version('ragas'),
+        'questions': 'type = text',
+        'n_rows': len(answers),
         'answer_used_as_stored': 'answer column as saved by run_benchmark.py, including the '
-                                 'code-generated Sources block',
+        'code-generated Sources block',
         'nan_policy': 'one retry of scorable metrics that came back NaN; remaining NaN reported',
         'openai': 'not used: judge and embeddings are passed explicitly (Ollama and local bge-small)',
         'comparability_with_chunk_runs': (
             f'chunk_1000/chunk_500 used the local judge {JUDGE_MODEL} at temperature 0 (not OpenAI). '
-            + ('Same judge here, ' if judge_model == JUDGE_MODEL else f'Different judge here ({judge_model}), ')
+            + (
+                'Same judge here, '
+                if judge_model == JUDGE_MODEL
+                else f'Different judge here ({judge_model}), '
+            )
             + 'but those runs scored the RAG chain alone on 12 text questions, while this scores the '
-              'full agent (classifier, routing, answer node with a Sources block) on 25: compare '
-              'tendencies, not absolute values.'),
+            'full agent (classifier, routing, answer node with a Sources block) on 25: compare '
+            'tendencies, not absolute values.'
+        ),
     }
     meta_path = output.with_name(output.name + '.meta.json')
     meta_path.write_text(json.dumps(meta, indent=2, ensure_ascii=False) + '\n', encoding='utf-8')
@@ -403,36 +485,53 @@ def main(argv: list[str] | None = None) -> None:
     """Responde, califica y guarda eval/results/chunk_<size>.csv."""
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument('--limit', type=int, help='solo las primeras N preguntas (prueba corta)')
-    parser.add_argument('--ids', type=lambda v: [int(x) for x in v.split(',')],
-                        help='solo estas preguntas, por id separados por comas (ej. 1,2,14)')
+    parser.add_argument(
+        '--ids',
+        type=lambda v: [int(x) for x in v.split(',')],
+        help='solo estas preguntas, por id separados por comas (ej. 1,2,14)',
+    )
     parser.add_argument('--output', type=Path, help='CSV de salida (por defecto chunk_<size>.csv)')
-    parser.add_argument('--judge', default=JUDGE_MODEL,
-                        help=f'modelo juez de Ollama (por defecto {JUDGE_MODEL})')
-    parser.add_argument('--from-benchmark', type=Path, metavar='CSV',
-                        help='puntúa las respuestas `type = text` de un CSV de eval/run_benchmark.py '
-                             '(answer y contexts_json guardados) sin ejecutar el agente; requiere --output')
+    parser.add_argument(
+        '--judge', default=JUDGE_MODEL, help=f'modelo juez de Ollama (por defecto {JUDGE_MODEL})'
+    )
+    parser.add_argument(
+        '--from-benchmark',
+        type=Path,
+        metavar='CSV',
+        help='puntúa las respuestas `type = text` de un CSV de eval/run_benchmark.py '
+        '(answer y contexts_json guardados) sin ejecutar el agente; requiere --output',
+    )
     args = parser.parse_args(argv)
 
     if args.from_benchmark:
         if not args.output:
             parser.error('--from-benchmark requires --output')
         print(f'{args.from_benchmark} -> {args.output} | juez {args.judge}')
-        print(json.dumps(score_benchmark_file(args.from_benchmark, args.output, args.judge), indent=2))
+        print(
+            json.dumps(score_benchmark_file(args.from_benchmark, args.output, args.judge), indent=2)
+        )
         return
 
     chunk_size = load_chunking_config().chunk_size
     chroma_dir = load_index_paths().chroma_dir
     questions = select_questions(load_text_questions(), args.ids, args.limit)
-    print(f'{len(questions)} preguntas | chunk_size={chunk_size} | {chroma_dir} | juez {args.judge}')
+    print(
+        f'{len(questions)} preguntas | chunk_size={chunk_size} | {chroma_dir} | juez {args.judge}'
+    )
 
     def chain_factory():
         from financial_analyst_agent.rag.chain import get_chain
+
         return get_chain(grounded=True)
 
-    answers = answer_all(chain_factory, questions, ANSWERS_DIR / f'ragas_chunk_{chunk_size}_answers.jsonl')
+    answers = answer_all(
+        chain_factory, questions, ANSWERS_DIR / f'ragas_chunk_{chunk_size}_answers.jsonl'
+    )
 
     start = time.perf_counter()
-    results = build_results(answers, score(answers, args.judge), date.today().isoformat(), args.judge)
+    results = build_results(
+        answers, score(answers, args.judge), date.today().isoformat(), args.judge
+    )
     print(f'Juez: {time.perf_counter() - start:.0f} s')
 
     output = args.output or RESULTS_DIR / f'chunk_{chunk_size}.csv'

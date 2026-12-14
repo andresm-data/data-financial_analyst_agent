@@ -1,16 +1,19 @@
 """Pruebas del informe de calidad de chunks (sin datos descargados)."""
+
 from langchain_core.documents import Document
 
 from financial_analyst_agent.rag import report
 
-TEXT = '\n'.join([
-    'Net income rose because revenue grew and expenses were flat.',
-    'Table 1 Summary',
-    '(Dollars in millions) 2024 2023',
-    'Net interest income $ 56,060 $ 56,931',
-    'Earnings $ 3.25 $ 3.10',
-    'Revenue growth was strong across all segments this year.',
-])
+TEXT = '\n'.join(
+    [
+        'Net income rose because revenue grew and expenses were flat.',
+        'Table 1 Summary',
+        '(Dollars in millions) 2024 2023',
+        'Net interest income $ 56,060 $ 56,931',
+        'Earnings $ 3.25 $ 3.10',
+        'Revenue growth was strong across all segments this year.',
+    ]
+)
 
 
 def chunk(chunk_id, text):

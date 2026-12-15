@@ -15,6 +15,11 @@ herramienta falló pero hay otra fuente, se responde con esa fuente y el código
 comprueba el texto del modelo (`is_supported`): si trae una cifra o una cita
 que no está en el contexto, se cambia por "I do not know".
 
+Si no hay respuesta ("I do not know", sin contexto o sin filas) y la pregunta
+no nombra ninguno de los bancos de `config/companies.yaml`, el código añade una
+nota que dice qué bancos cubren los datos: así una pregunta sobre otro banco
+(p. ej. uno que no está) recibe una explicación clara en vez de solo "no rows".
+
 El modelo de 3B no siempre cita bien, así que al final de cada respuesta se
 añade un bloque `Sources:` generado en código: empresa, año y sección de cada
 fragmento recuperado y, si hubo filas, la tabla de cifras (en dólares).
@@ -36,10 +41,12 @@ from langchain_core.messages import HumanMessage, SystemMessage
 
 from financial_analyst_agent.agent.errors import failure_answer, incomplete_note
 from financial_analyst_agent.agent.state import AgentState
+from financial_analyst_agent.ingest.download_10k import load_banks
 from financial_analyst_agent.llm import get_llm
 from financial_analyst_agent.rag.chain import clean_answer, is_no_answer
 from financial_analyst_agent.rag.grounding import NUMBER_PATTERN
 from financial_analyst_agent.rag.prompt import NO_ANSWER, SYSTEM_RULES
+from financial_analyst_agent.rag.retrieval import bank_patterns, find_tickers
 
 logger = logging.getLogger(__name__)
 
@@ -62,6 +69,10 @@ ANSWER_RULES = f'{SYSTEM_RULES}\n{EXTRA_RULES}'
 
 NO_CONTEXT = f'{NO_ANSWER}. No 10-K passage or figure matched the question.'
 NO_ROWS = f'{NO_ANSWER}. The query on the financials table returned no rows.'
+COVERAGE_NOTE = (
+    'Your question does not name any of the {count} banks in the data ({names}). '
+    'Other banks are not in the data, so there are no figures or 10-K excerpts for them.'
+)
 
 
 # =============================================================================
@@ -145,13 +156,29 @@ def is_supported(text: str, state: AgentState) -> bool:
     return not re.search(r'<label> >|\| FY\d{4}', text)
 
 
+@cache
+def covered_banks() -> tuple[list, str]:
+    """Patrones de los bancos de companies.yaml y la nota que los enumera."""
+    names = [bank['name'] for bank in load_banks()]
+    listed = f'{", ".join(names[:-1])} and {names[-1]}' if len(names) > 1 else names[0]
+    return bank_patterns(), COVERAGE_NOTE.format(count=len(names), names=listed)
+
+
+def with_coverage_note(text: str, question: str) -> str:
+    """Añade la nota de cobertura si la pregunta no nombra ningún banco de los datos."""
+    patterns, note = covered_banks()
+    if find_tickers(question or '', patterns):
+        return text
+    return f'{text}\n\n{note}'
+
+
 def no_context_answer(state: AgentState) -> str:
     """Respuesta fija cuando no hay nada que dar al modelo."""
     if state.get('error'):
         return failure_answer(state['error'])
     if state.get('sql') is not None:
-        return NO_ROWS
-    return NO_CONTEXT
+        return with_coverage_note(NO_ROWS, state.get('question', ''))
+    return with_coverage_note(NO_CONTEXT, state.get('question', ''))
 
 
 def sources_block(state: AgentState) -> str:
@@ -198,7 +225,9 @@ def answer(state: AgentState, llm: BaseChatModel | None = None) -> AgentState:
             'Partial answer dropped, it has figures or citations outside the context: %r', text
         )
         text = NO_ANSWER
-    if not is_no_answer(text):
+    if is_no_answer(text):
+        text = with_coverage_note(text, state.get('question', ''))
+    else:
         if state.get('sources') and state.get('rows'):
             text += f'\n\n{table_figures(state["rows"])}'
         text += f'\n\n{sources_block(state)}'

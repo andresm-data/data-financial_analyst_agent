@@ -7,7 +7,9 @@ Capas, en este orden:
 1. Comandos prohibidos (DROP, DELETE, UPDATE, INSERT, ATTACH, COPY) en
    cualquier parte del árbol, también dentro de CTE y subconsultas.
 2. Lectura de archivos desde un SELECT: funciones como `read_csv` o `glob`
-   y tablas cuyo nombre es una ruta (`FROM 'datos.csv'`).
+   y tablas cuyo nombre es una ruta (`FROM 'datos.csv'`). También las que leen
+   variables de entorno o secretos (`getenv`, `duckdb_secrets`), que DuckDB ya
+   rechaza sin acceso externo: así tienen las dos barreras, como el resto.
 3. Una sola sentencia, y que sea un SELECT (con o sin CTE), sin UNION.
 4. LIMIT de como máximo `MAX_LIMIT` filas en la consulta principal.
 
@@ -56,6 +58,8 @@ FILE_FUNCTIONS = {
     'sniff_csv',
     'glob',
 }
+# Funciones que leen el entorno del proceso o los secretos guardados en DuckDB.
+ENV_FUNCTIONS = {'getenv', 'duckdb_secrets'}
 PATH_CHARS = ('/', '\\', '.')
 
 
@@ -111,9 +115,14 @@ def function_name(node: exp.Func) -> str:
 
 
 def check_no_file_access(tree: exp.Expression) -> None:
-    """Rechaza funciones que leen archivos y tablas cuyo nombre es una ruta."""
+    """Rechaza funciones que leen archivos o el entorno, y tablas cuyo nombre es una ruta."""
     for node in tree.find_all(exp.Func):
         name = function_name(node)
+        if name in ENV_FUNCTIONS:
+            raise UnsafeSQLError(
+                f'La función {name}() no está permitida: lee variables de entorno o secretos. '
+                'Consulta solo la tabla financials.'
+            )
         if name in FILE_FUNCTIONS or name.startswith('read_'):
             raise UnsafeSQLError(
                 f'La función {name}() no está permitida: lee archivos del disco o de la red. '

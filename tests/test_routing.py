@@ -144,7 +144,7 @@ def test_refuse_does_not_call_the_answer_model(agent):
 
 def test_answer_without_context_does_not_call_the_model(agent):
     models = agent([route('text')], answer_replies=['Deposits were 999 billion [1].'], docs=())
-    order, state = stream()
+    order, state = stream('Which risks does Citigroup describe?')
     assert order == EXPECTED_ORDER['text']
     assert state['answer'] == NO_CONTEXT
     assert models.answer.calls == 0

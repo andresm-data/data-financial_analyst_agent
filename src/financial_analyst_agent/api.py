@@ -11,10 +11,23 @@ Decisiones (ver docs/api.md):
   ese mismo grafo. También se precargan Chroma, los embeddings y el reranker.
 - La aprobación humana del SQL va siempre apagada (`require_sql_approval=False`):
   la API no tiene un flujo para reanudar una ejecución en pausa.
-- Los endpoints son `def` (síncronos): FastAPI los ejecuta en su pool de hilos y
-  el servidor sigue atendiendo `/health` mientras el modelo responde. DuckDB es
-  seguro entre hilos aquí: la herramienta SQL abre una conexión de solo lectura
-  por consulta (`sql/tool.run_sql`).
+- `POST /ask` es `async`, pero el agente (síncrono) corre en un pool de hilos
+  propio de `AGENT_WORKERS` hilos, así que el servidor sigue atendiendo `/health`
+  mientras el modelo responde. DuckDB es seguro entre hilos aquí: la herramienta
+  SQL abre una conexión de solo lectura por consulta (`sql/tool.run_sql`).
+- Límite por petición: `REQUEST_TIMEOUT_SECONDS` (60 s por defecto, máximo
+  `MAX_REQUEST_TIMEOUT`), en dos capas. (a) Al arrancar se acota con ese valor el
+  tiempo de espera del cliente HTTP de Ollama (`llm.set_read_timeout_cap`), para
+  que una llamada sin datos se corte de verdad. (b) `asyncio.wait_for` da un 504
+  con un mensaje genérico cuando se agota el plazo total. Un hilo de Python no se
+  puede matar: el que se queda corriendo termina su paso del grafo y los que
+  falten, y luego queda libre. Lo acotan el tope del cliente de Ollama (cada
+  llamada al modelo dura como mucho ese tiempo sin datos) y el tamaño fijo del
+  pool: si todos los hilos siguen ocupados, las peticiones nuevas esperan en la
+  cola dentro de su propio plazo y reciben 504, en vez de crear hilos sin fin.
+  Las consultas a DuckDB no se interrumpen (`connection.interrupt()` exigiría
+  compartir la conexión que abre `run_sql`): son SELECT con LIMIT sobre una
+  tabla pequeña y terminan en milisegundos.
 - `run_agent` nunca lanza: los fallos esperados (herramienta caída, consejo de
   inversión, límite de pasos) llegan como una respuesta normal con el mensaje.
   Cualquier otra excepción da un 500 con un mensaje genérico; el detalle va al log.
@@ -25,10 +38,16 @@ Decisiones (ver docs/api.md):
 - Proyecto local: sin autenticación ni CORS.
 """
 
+import asyncio
+import contextvars
 import logging
+import math
+import os
 import time
 from collections.abc import AsyncIterator
+from concurrent.futures import Future, ThreadPoolExecutor
 from contextlib import asynccontextmanager
+from functools import partial
 
 from fastapi import FastAPI, HTTPException, Request, Response
 from fastapi.responses import JSONResponse
@@ -38,7 +57,7 @@ from financial_analyst_agent.agent.run import NEEDS_APPROVAL, run_agent
 from financial_analyst_agent.agent.tools import text_retriever
 from financial_analyst_agent.api_models import AskRequest, AskResponse, HealthResponse
 from financial_analyst_agent.disclaimer import with_disclaimer
-from financial_analyst_agent.llm import get_llm, profile_settings
+from financial_analyst_agent.llm import get_llm, profile_settings, set_read_timeout_cap
 from financial_analyst_agent.observability import flush
 from financial_analyst_agent.sql.db import DB_PATH
 
@@ -50,6 +69,15 @@ PORT = 8000
 
 INTERNAL_ERROR = 'The server could not answer this question because of an internal error.'
 NOT_READY = 'The agent is not loaded yet. Check GET /health and the server log.'
+TIMED_OUT = 'Request timed out: the agent did not answer in time. Please try again later.'
+
+# Límite por petición (segundos). Se lee en cada petición; el cliente de Ollama
+# se acota con el valor que había al arrancar.
+TIMEOUT_ENV = 'REQUEST_TIMEOUT_SECONDS'
+DEFAULT_REQUEST_TIMEOUT = 60.0
+MAX_REQUEST_TIMEOUT = 600.0
+# Hilos que ejecutan el agente a la vez (incluidos los que siguen tras un 504).
+AGENT_WORKERS = 4
 
 MISSING_GRAPH = 'agent graph: not loaded (see the server log)'
 MISSING_TEXT_INDEX = (
@@ -79,6 +107,30 @@ def configure_logging() -> None:
         package.setLevel(logging.INFO)
 
 
+def request_timeout_seconds() -> float:
+    """Límite por petición de `REQUEST_TIMEOUT_SECONDS`, entre 0 y `MAX_REQUEST_TIMEOUT`.
+
+    Sin valor, o con uno que no es un número positivo, se usa el de por defecto;
+    por encima del máximo, el máximo. Ambos casos se avisan en el log.
+    """
+    raw = (os.getenv(TIMEOUT_ENV) or '').strip()
+    if not raw:
+        return DEFAULT_REQUEST_TIMEOUT
+    try:
+        value = float(raw)
+    except ValueError:
+        value = math.nan
+    if not math.isfinite(value) or value <= 0:
+        logger.warning(
+            '%s is not a positive number; using %s s', TIMEOUT_ENV, DEFAULT_REQUEST_TIMEOUT
+        )
+        return DEFAULT_REQUEST_TIMEOUT
+    if value > MAX_REQUEST_TIMEOUT:
+        logger.warning('%s is above the maximum; using %s s', TIMEOUT_ENV, MAX_REQUEST_TIMEOUT)
+        return MAX_REQUEST_TIMEOUT
+    return value
+
+
 def load_text_index() -> bool:
     """Precarga Chroma, embeddings y reranker. Si falla, la API arranca igual.
 
@@ -99,21 +151,27 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     app.state.graph = None
     app.state.text_index_loaded = False
     app.state.startup_seconds = None
+    app.state.agent_pool = ThreadPoolExecutor(AGENT_WORKERS, thread_name_prefix='agent')
     try:
-        app.state.profile = profile_settings()
+        app.state.profile = profile_settings()  # también carga el .env del paquete
+        set_read_timeout_cap(request_timeout_seconds())  # antes de crear el modelo
         get_llm()  # valida el perfil y crea el cliente del modelo
         app.state.graph = build_graph()
     except Exception:
         logger.exception('Could not load the agent graph; /ask will answer 503')
     app.state.text_index_loaded = load_text_index()
     app.state.startup_seconds = round(time.perf_counter() - started, 2)
+    timeout = request_timeout_seconds()
     logger.info(
-        'Startup finished in %.2f s: graph_loaded=%s text_index_loaded=%s',
+        'Startup finished in %.2f s: graph_loaded=%s text_index_loaded=%s request_timeout=%ss',
         app.state.startup_seconds,
         app.state.graph is not None,
         app.state.text_index_loaded,
+        timeout,
     )
     yield
+    app.state.agent_pool.shutdown(wait=False, cancel_futures=True)
+    set_read_timeout_cap(None)
     flush()  # envía las trazas pendientes de Langfuse (no hace nada sin tracing)
     logger.info('Shutdown finished')
 
@@ -154,15 +212,29 @@ def missing_parts(graph: bool, text_index: bool, database: bool) -> list[str]:
     responses={
         500: {'description': 'Unexpected error (details only in the server log)'},
         503: {'description': 'The agent graph is not loaded'},
+        504: {'description': 'The agent did not answer within REQUEST_TIMEOUT_SECONDS'},
     },
 )
-def ask(body: AskRequest, request: Request) -> AskResponse:
+async def ask(body: AskRequest, request: Request) -> AskResponse:
     """Responde una pregunta con el agente (sin aprobación humana del SQL)."""
     if not graph_loaded(request):
         raise HTTPException(status_code=503, detail=NOT_READY)
+    timeout = request_timeout_seconds()
     started = time.perf_counter()
+    job = request.app.state.agent_pool.submit(
+        contextvars.copy_context().run,  # como el pool de FastAPI: conserva el contexto
+        partial(run_agent, body.question, require_sql_approval=False),
+    )
     try:
-        state = run_agent(body.question, require_sql_approval=False)
+        state = await asyncio.wait_for(asyncio.wrap_future(job), timeout)
+    except TimeoutError:
+        logger.warning('/ask timed out after %s s; the agent thread runs on until it ends', timeout)
+        job.add_done_callback(log_late_finish)
+        raise HTTPException(status_code=504, detail=TIMED_OUT) from None
+    except Exception:
+        logger.exception('Unexpected error while answering /ask')
+        raise HTTPException(status_code=500, detail=INTERNAL_ERROR) from None
+    try:
         if state.get('status') == NEEDS_APPROVAL:  # no debería pasar con la aprobación apagada
             raise RuntimeError('The agent paused for approval, which the API cannot resume')
         latency_ms = round((time.perf_counter() - started) * 1000)
@@ -179,6 +251,12 @@ def ask(body: AskRequest, request: Request) -> AskResponse:
         response.latency_ms,
     )
     return response
+
+
+def log_late_finish(job: Future) -> None:
+    """Deja en el log cuándo termina (o se descarta) una ejecución que ya dio 504."""
+    outcome = 'was dropped before starting' if job.cancelled() else 'finished'
+    logger.info('An /ask that had timed out %s; its agent thread is free again', outcome)
 
 
 @app.get(

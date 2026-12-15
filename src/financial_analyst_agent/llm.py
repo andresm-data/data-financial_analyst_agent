@@ -10,6 +10,10 @@ definida se usa http://localhost:11434.
 
 Perfiles de API: la clave se lee de la variable que nombra `api_key_env`
 (p. ej. OPENAI_API_KEY en el `.env`, ignorado por git); nunca del YAML.
+
+La API acota además el tiempo de espera del cliente de Ollama con
+`set_read_timeout_cap` (su límite por petición). Sin esa llamada, como en
+`run_agent` y en los scripts de evaluación, se usa `READ_TIMEOUT`.
 """
 
 import logging
@@ -38,6 +42,9 @@ DEFAULT_BASE_URL = 'http://localhost:11434'
 # tokens (~50 ms por token, unos 205 s estimados para una ventana de 4096).
 READ_TIMEOUT = 300.0  # segundos
 CONNECT_TIMEOUT = 10.0  # segundos
+
+# Tope que fija la API al arrancar (None = sin tope). Ver `set_read_timeout_cap`.
+_read_timeout_cap: float | None = None
 
 
 class LLMConfigError(ValueError):
@@ -78,6 +85,26 @@ def structured_output_method(profile: str | None = None) -> str:
 
 
 # =============================================================================
+def set_read_timeout_cap(seconds: float | None) -> None:
+    """Acota el tiempo de espera del cliente de Ollama a `seconds` (None lo quita).
+
+    Lo llama la API al arrancar, antes de crear modelos, con su límite por
+    petición: así una llamada que se queda sin datos más de ese tiempo se corta
+    en el propio cliente HTTP (y Ollama deja de generar al cerrarse la conexión),
+    en vez de seguir ocupando un hilo. Olvida los modelos ya creados.
+    """
+    global _read_timeout_cap
+    _read_timeout_cap = seconds
+    _build_llm.cache_clear()
+
+
+def read_timeout() -> float:
+    """Espera máxima del cliente de Ollama sin recibir datos, en segundos."""
+    if _read_timeout_cap is None:
+        return READ_TIMEOUT
+    return min(READ_TIMEOUT, _read_timeout_cap)
+
+
 def get_llm(profile: str | None = None, json_mode: bool = False) -> BaseChatModel:
     """Modelo de chat del perfil, creado con `init_chat_model` y cacheado.
 
@@ -106,7 +133,10 @@ def _build_llm(name: str, json_mode: bool) -> BaseChatModel:
         kwargs.update(settings.get('json_kwargs') or {})
     if settings['provider'] == 'ollama':
         kwargs.setdefault('base_url', os.getenv('OLLAMA_BASE_URL') or DEFAULT_BASE_URL)
-        kwargs['client_kwargs'] = {'timeout': httpx.Timeout(READ_TIMEOUT, connect=CONNECT_TIMEOUT)}
+        read = read_timeout()
+        kwargs['client_kwargs'] = {
+            'timeout': httpx.Timeout(read, connect=min(CONNECT_TIMEOUT, read))
+        }
 
     llm = init_chat_model(
         settings['model'],

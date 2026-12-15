@@ -48,6 +48,10 @@ from financial_analyst_agent.sql import db
 BASE_URL = f'http://{HOST}:{PORT}'
 STARTUP_TIMEOUT = 180  # s: carga de embeddings, Chroma y reranker
 ASK_TIMEOUT = 600  # s: el modelo local en CPU puede tardar minutos
+# Límite del servidor (REQUEST_TIMEOUT_SECONDS) si no viene del entorno: los 60 s
+# por defecto cortarían las preguntas de texto y cifras en CPU (~2 min cada una,
+# y en la prueba de concurrencia una espera a la otra). Menor que ASK_TIMEOUT.
+SERVER_TIMEOUT = '540'
 MAX_SIMILARITY = 0.8
 # El servidor mide solo `run_agent`; el cliente suma HTTP, validación y JSON.
 MAX_LATENCY_GAP_MS = 2000
@@ -101,6 +105,7 @@ def start_server(log_path: Path) -> subprocess.Popen:
             str(PORT),
         ],
         cwd=PROJECT_ROOT,
+        env={'REQUEST_TIMEOUT_SECONDS': SERVER_TIMEOUT, **os.environ},
         stdout=log,
         stderr=subprocess.STDOUT,
         start_new_session=True,

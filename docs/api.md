@@ -69,7 +69,7 @@ Response (`AskResponse`):
 
 | Field | Meaning |
 |---|---|
-| `answer` | The agent's answer, with its `Sources:` block. Expected failures are explained here. |
+| `answer` | The agent's answer, with its `Sources:` block, followed by the disclaimer (see below). Expected failures are explained here. |
 | `route` | `text`, `numbers`, `both` or `out_of_scope`; `null` if the classifier failed. |
 | `sources` | 10-K excerpts used: `company`, `year`, `section`, `source_file`. Empty for figures and refusals. |
 | `sql` | SQL run on the `financials` table, or `null`. |
@@ -84,6 +84,7 @@ Status codes:
 | 422 | Empty or blank question, missing `question`, more than 1000 characters, wrong type, extra field, or a body that is not JSON | FastAPI validation errors |
 | 500 | Unexpected exception | `{"detail": "The server could not answer this question because of an internal error."}` |
 | 503 | The agent graph was not loaded at startup | `{"detail": "The agent is not loaded yet. ..."}` |
+| 504 | The agent did not answer within `REQUEST_TIMEOUT_SECONDS` | `{"detail": "Request timed out: the agent did not answer in time. Please try again later."}` |
 
 - **Expected agent failures** (a tool failed, Ollama is down, investment advice refused, step
   limit reached) are normal **200** responses with a clear message in `answer`. The API does not
@@ -92,6 +93,13 @@ Status codes:
   (`The server could not answer this question because of an internal error.`). The traceback goes
   only to the server log, never to the client.
 - **503** if the agent graph could not be loaded at startup.
+- **Disclaimer.** Every `answer` of a 200 response ends with this text, exactly once, including
+  the fixed refusal, classifier failures and "no context" answers:
+  `This is not investment advice. Figures come from the reports and may contain errors. Verify
+  them before making decisions.` It is added by `with_disclaimer` (`disclaimer.py`) in the API
+  layer, not in the graph or `run_agent`, so the answers measured by the evaluation scripts do not
+  change. The function is idempotent, so the demo can reuse it. HTTP errors (422, 500, 503, 504)
+  are not agent answers and do not carry it.
 
 ### `GET /health`
 
@@ -121,8 +129,8 @@ profile's `api_key_env` is left out).
   resume a paused run (`resume_agent`). If the agent ever paused anyway, `/ask` would answer 500.
 - **Read-only database.** The SQL tool opens `finance.duckdb` with `read_only=True` and no external
   access, behind the SQL validator. The API adds no write path.
-- **Thread safety.** The endpoints are plain `def`, so FastAPI runs them in its thread pool and
-  `/health` keeps answering while the model works. DuckDB is safe here because the SQL tool opens
+- **Thread safety.** `/ask` is `async` but runs the (synchronous) agent in its own pool of
+  `AGENT_WORKERS` (4) threads, so `/health` keeps answering while the model works. DuckDB is safe here because the SQL tool opens
   one connection per query (`sql/tool.run_sql`), never a shared one.
 - **Graph loaded once.** The `lifespan` handler builds the graph at startup and keeps it in
   `app.state.graph`; `build_graph()` is cached, so `run_agent` uses that same graph. On shutdown it
@@ -136,6 +144,31 @@ profile's `api_key_env` is left out).
 - **One model request at a time.** Ollama answers requests one after another on this machine,
   so parallel `/ask` calls queue for the model; their `latency_ms` includes that wait. They do not
   mix: each run has its own `thread_id` and state (checked by `scripts/check_api.py`).
+- **Request time limit.** `REQUEST_TIMEOUT_SECONDS` (default 60, at most 600; invalid values fall
+  back to 60 with a warning in the log) bounds each `/ask` in two layers:
+  1. At startup the API caps the Ollama HTTP client timeout at that value
+     (`llm.set_read_timeout_cap`), so a model call that receives no data for that long is aborted
+     by the client and Ollama stops generating when the connection closes. `run_agent` and the
+     evaluation scripts never call it and keep `READ_TIMEOUT` (300 s). The read timeout bounds the
+     silence between streamed tokens, not the whole call.
+  2. `asyncio.wait_for` gives the total deadline and answers **504** with a generic message (no
+     traceback, no paths). The time spent waiting for a free agent thread counts.
+
+  A Python thread cannot be killed: after a 504 the agent thread keeps going until the graph ends,
+  and the log says when it is free again. It is bounded by the client cap above (each model call
+  stops after that much silence) and by the fixed pool size: when all threads are still busy, new
+  requests wait in the queue within their own deadline and get 504 instead of starting more
+  threads. DuckDB queries are not interrupted (`connection.interrupt()` would need the connection
+  that `run_sql` opens and closes inside the tool); they are `SELECT ... LIMIT` on a small table
+  and take milliseconds.
+
+  **60 s is below the measured latency on CPU.** In the saved benchmarks (warm model, 40
+  questions), `eval/results/local.csv` has median 107.6 s, p95 155.6 s and max 192.6 s (39 of 40
+  over 60 s), and `local_alt.csv` median 125.2 s, p95 172.0 s, max 201.0 s (40 of 40). Warming the
+  model up at startup does not help: those runs were already warm. With the default, most figure
+  and text questions get 504 on this machine; only fast routes such as refusals fit. Set
+  `REQUEST_TIMEOUT_SECONDS=240` (above the measured max, with margin) for real use on CPU, or use
+  a GPU or a smaller context.
 - **Slow on CPU.** With llama3.2:3b on CPU a question takes about 30 s (refusal) to 2 min (figures).
 
 ## Check

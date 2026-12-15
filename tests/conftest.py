@@ -136,6 +136,7 @@ CACHED = (
 
 
 def clear_caches() -> None:
+    llm.set_read_timeout_cap(None)  # la API lo fija al arrancar
     llm.clear_cache()
     for function in CACHED:
         function.cache_clear()

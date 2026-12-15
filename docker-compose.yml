@@ -35,6 +35,7 @@ services:
     environment:
       OLLAMA_BASE_URL: http://ollama:11434
       LLM_PROFILE: local
+      REQUEST_TIMEOUT_SECONDS: ${REQUEST_TIMEOUT_SECONDS:-60}   # límite por petición de POST /ask
     volumes:
       - ./data/chroma:/app/data/chroma              # índice de los 10-K (Chroma)
       - ./data/processed:/app/data/processed:ro     # finance.duckdb, solo lectura

@@ -145,6 +145,25 @@ def test_file_access_is_blocked(sql, message):
         validate_sql(sql)
 
 
+@pytest.mark.parametrize(
+    'sql, message',
+    [
+        ("SELECT getenv('OPENAI_API_KEY') AS k", r'getenv\(\)'),
+        ("WITH e AS (SELECT GETENV('HOME') AS h) SELECT h FROM e", r'getenv\(\)'),
+        ("SELECT company FROM financials WHERE company = getenv('USER')", r'getenv\(\)'),
+        ('SELECT * FROM duckdb_secrets()', r'duckdb_secrets\(\)'),
+    ],
+    ids=['getenv', 'getenv-uppercase-in-cte', 'getenv-in-where', 'duckdb_secrets'],
+)
+def test_environment_and_secret_reads_are_blocked(sql, message):
+    with pytest.raises(UnsafeSQLError, match=message):
+        validate_sql(sql)
+
+
+def test_getenv_inside_a_string_is_not_a_false_positive():
+    validate_sql("SELECT company FROM financials WHERE metric = 'getenv'")
+
+
 def test_union_is_rejected():
     """Decisión de diseño del 20 de noviembre: un único SELECT, sin UNION."""
     with pytest.raises(UnsafeSQLError, match='UNION no está permitido'):

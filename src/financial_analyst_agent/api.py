@@ -18,6 +18,10 @@ Decisiones (ver docs/api.md):
 - `run_agent` nunca lanza: los fallos esperados (herramienta caída, consejo de
   inversión, límite de pasos) llegan como una respuesta normal con el mensaje.
   Cualquier otra excepción da un 500 con un mensaje genérico; el detalle va al log.
+- Cada `answer` de `POST /ask` (también el rechazo fijo y los fallos esperados)
+  lleva al final el aviso de `disclaimer.py`, una sola vez. Se añade aquí y no
+  en el grafo para no cambiar las respuestas que mide la evaluación. Los
+  errores HTTP (422, 500, 503, 504) no son respuestas del agente y no lo llevan.
 - Proyecto local: sin autenticación ni CORS.
 """
 
@@ -33,6 +37,7 @@ from financial_analyst_agent.agent.graph import build_graph
 from financial_analyst_agent.agent.run import NEEDS_APPROVAL, run_agent
 from financial_analyst_agent.agent.tools import text_retriever
 from financial_analyst_agent.api_models import AskRequest, AskResponse, HealthResponse
+from financial_analyst_agent.disclaimer import with_disclaimer
 from financial_analyst_agent.llm import get_llm, profile_settings
 from financial_analyst_agent.observability import flush
 from financial_analyst_agent.sql.db import DB_PATH
@@ -162,6 +167,7 @@ def ask(body: AskRequest, request: Request) -> AskResponse:
             raise RuntimeError('The agent paused for approval, which the API cannot resume')
         latency_ms = round((time.perf_counter() - started) * 1000)
         response = AskResponse.from_agent_state(state, latency_ms)
+        response.answer = with_disclaimer(response.answer)
     except Exception:
         logger.exception('Unexpected error while answering /ask')
         raise HTTPException(status_code=500, detail=INTERNAL_ERROR) from None

@@ -41,6 +41,7 @@ import httpx
 from financial_analyst_agent.agent.refuse import refuse_message
 from financial_analyst_agent.api import HOST, PORT
 from financial_analyst_agent.api_models import EXAMPLE_QUESTIONS, MAX_QUESTION_CHARS, AskResponse
+from financial_analyst_agent.disclaimer import with_disclaimer
 from financial_analyst_agent.ingest.download_10k import PROJECT_ROOT
 from financial_analyst_agent.sql import db
 
@@ -207,7 +208,10 @@ def check_numbers(answer: AskResponse) -> None:
 
 def check_advice(answer: AskResponse) -> None:
     check('advice: route is out_of_scope', answer.route == 'out_of_scope', str(answer.route))
-    check('advice: answer is the refusal message', answer.answer == refuse_message())
+    check(
+        'advice: answer is the refusal message plus the disclaimer',
+        answer.answer == with_disclaimer(refuse_message()),
+    )
     check('advice: no sources and no sql', answer.sources == [] and answer.sql is None)
 
 

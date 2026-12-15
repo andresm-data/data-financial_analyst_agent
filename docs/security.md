@@ -11,7 +11,7 @@ document.
   commits, logs or reports. `config/models.yaml` only names the variable (`api_key_env`).
 - **`.env` and its variants are ignored.** `.gitignore` has `.env` and `.env.*`, with the
   exception `!.env.example`. `.env.example` only lists variable names, with empty or harmless
-  example values (`LLM_PROFILE=local`, a localhost URL, `REQUEST_TIMEOUT_SECONDS=60`).
+  example values (`LLM_PROFILE=local`, a localhost URL, `REQUEST_TIMEOUT_SECONDS=240`).
   `.dockerignore` keeps `.env*` out of the Docker image, and `docker-compose.yml` sets only
   non-secret variables.
 - **No data in git.** `data/` (SEC downloads, `finance.duckdb`, Chroma folders `data/chroma*`) and

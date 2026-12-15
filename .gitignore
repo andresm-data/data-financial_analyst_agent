@@ -151,6 +151,9 @@ activemq-data/
 
 # Environments
 .env
+# Variantes con secretos (.env.local, .env.prod...); la plantilla sí se versiona.
+.env.*
+!.env.example
 .envrc
 .venv
 env/

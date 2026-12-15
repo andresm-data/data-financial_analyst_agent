@@ -22,6 +22,9 @@ SOURCE = {
 }
 
 SQL_ERROR = failure('query_sql', SQL_FAILED)
+# Nombra un banco de los datos: sin la nota de cobertura.
+COVERED_QUESTION = 'Which risks does Citigroup describe?'
+numbers = a.numbers
 
 
 class FakeLLM:
@@ -45,10 +48,9 @@ def test_prompt_reuses_rag_rules_unchanged():
 
 def test_no_context_does_not_call_model():
     llm = FakeLLM()
-    assert a.answer({'question': 'q', 'sources': [], 'rows': []}, llm=llm)['answer'] == a.NO_CONTEXT
-    assert (
-        a.answer({'question': 'q', 'sql': 'SELECT 1', 'rows': []}, llm=llm)['answer'] == a.NO_ROWS
-    )
+    q = COVERED_QUESTION
+    assert a.answer({'question': q, 'sources': [], 'rows': []}, llm=llm)['answer'] == a.NO_CONTEXT
+    assert a.answer({'question': q, 'sql': 'SELECT 1', 'rows': []}, llm=llm)['answer'] == a.NO_ROWS
     failed = a.answer({'question': 'q', 'rows': [], 'error': [SQL_ERROR]}, llm=llm)['answer']
     assert failed == failure_answer([SQL_ERROR])
     assert llm.calls == []
@@ -72,7 +74,7 @@ def test_one_call_with_text_and_rows():
 
 
 def test_sql_error_with_text_adds_note():
-    state = {'question': 'q', 'sources': [SOURCE], 'rows': [], 'error': [SQL_ERROR]}
+    state = {'question': COVERED_QUESTION, 'sources': [SOURCE], 'rows': [], 'error': [SQL_ERROR]}
     assert a.answer(state, llm=FakeLLM())['answer'].endswith(f'\n\n{incomplete_note([SQL_ERROR])}')
     # La nota también va si el modelo no supo responder.
     assert (
@@ -103,7 +105,8 @@ def test_partial_answer_never_shows_unsupported_figures_or_citations(reply, kept
 
 
 def test_no_answer_is_normalized():
-    out = a.answer({'question': 'q', 'sources': [SOURCE]}, llm=FakeLLM('The context does not say.'))
+    state = {'question': COVERED_QUESTION, 'sources': [SOURCE]}
+    out = a.answer(state, llm=FakeLLM('The context does not say.'))
     assert out['answer'] == NO_ANSWER
 
 
@@ -157,3 +160,59 @@ def test_table_figure_is_added_when_text_and_rows():
 def test_table_figures_caps_rows():
     text = a.table_figures([{'x': i} for i in range(8)])
     assert '  - x = 4' in text and '  - x = 5' not in text and '... and 3 more rows' in text
+
+
+# =============================================================================
+# Nota de cobertura: la pregunta no nombra ninguno de los bancos de los datos
+OTHER_BANK = 'How much net income did a regional lender in Ohio report for 2021?'
+
+
+@pytest.mark.parametrize(
+    'state, base',
+    [
+        ({'sql': 'SELECT 1', 'rows': []}, a.NO_ROWS),
+        ({'sources': [], 'rows': []}, a.NO_CONTEXT),
+    ],
+    ids=['no_rows', 'no_context'],
+)
+def test_no_data_for_an_uncovered_bank_says_which_banks_are_covered(state, base):
+    llm = FakeLLM()
+    out = a.answer({'question': OTHER_BANK, **state}, llm=llm)['answer']
+    _, note = a.covered_banks()
+    assert out == f'{base}\n\n{note}'
+    assert 'not in the data' in note
+    for name in [
+        'JPMorgan Chase',
+        'Bank of America',
+        'Citigroup',
+        'Goldman Sachs',
+        'Morgan Stanley',
+    ]:
+        assert name in note
+    assert not numbers(out) - numbers(note)  # ninguna cifra inventada
+    assert llm.calls == []
+
+
+def test_a_model_no_answer_for_an_uncovered_bank_gets_the_note():
+    out = a.answer({'question': OTHER_BANK, 'sources': [SOURCE]}, llm=FakeLLM(NO_ANSWER))
+    assert out['answer'] == f'{NO_ANSWER}\n\n{a.covered_banks()[1]}'
+
+
+@pytest.mark.parametrize('alias', ['Citi', 'Goldman', 'BofA', 'JPMorgan', 'TFC', 'Morgan Stanley'])
+def test_a_covered_bank_by_name_or_alias_gets_no_note(alias):
+    state = {
+        'question': f'How much net income did {alias} report for 2021?',
+        'sql': 'S',
+        'rows': [],
+    }
+    assert a.answer(state, llm=FakeLLM())['answer'] == a.NO_ROWS
+
+
+def test_tool_failures_keep_their_own_message_without_the_note():
+    state = {'question': OTHER_BANK, 'rows': [], 'error': [SQL_ERROR]}
+    assert a.answer(state, llm=FakeLLM())['answer'] == failure_answer([SQL_ERROR])
+
+
+def test_a_real_answer_for_a_general_question_gets_no_note():
+    out = a.answer({'question': OTHER_BANK, 'sources': [SOURCE]}, llm=FakeLLM('Rates may fall.'))
+    assert a.covered_banks()[1] not in out['answer']

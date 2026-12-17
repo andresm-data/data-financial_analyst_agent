@@ -51,7 +51,7 @@ jobs:
       - name: Install dependencies
         run: |
           poetry env use "$(command -v python)"
-          poetry install --with dev
+          poetry install --with dev,demo
 
       - name: Lint with Ruff
         run: poetry run ruff check .

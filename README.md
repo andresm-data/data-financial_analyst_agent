@@ -13,6 +13,59 @@ It has two parts that answer different kinds of questions:
 
 The agent that picks between the two parts is not built yet; today each part runs on its own.
 
+## Architecture
+
+```mermaid
+flowchart TB
+    user([User])
+
+    subgraph service["Service (127.0.0.1 only)"]
+        demo["Streamlit demo"]
+        api["FastAPI, POST /ask<br/>timeout, disclaimer"]
+    end
+
+    subgraph agent["Agent (LangGraph)"]
+        classify{"classify"}
+        retrieve["retrieve_text<br/>hybrid search + rerank"]
+        sql["query_sql<br/>writes one SELECT"]
+        validator["SQL validator<br/>+ read-only connection"]
+        answer["answer"]
+        refuse["refuse<br/>fixed message"]
+    end
+
+    subgraph ingest["Ingestion (run once)"]
+        edgar[("SEC EDGAR<br/>10-K filings")]
+        xbrl[("SEC XBRL<br/>company facts")]
+        sections["Risk Factors and MD&A<br/>split into chunks"]
+        metrics["6 yearly metrics<br/>per bank"]
+    end
+
+    chroma[("Chroma<br/>10-K chunks")]
+    duckdb[("DuckDB<br/>financials table")]
+    ollama["Ollama<br/>llama3.2:3b"]
+
+    user --> demo --> api --> classify
+    classify -- "text, both" --> retrieve
+    classify -- numbers --> sql
+    classify -- out_of_scope --> refuse
+    classify -. "classifier failed" .-> answer
+    retrieve -- text --> answer
+    retrieve -- both --> sql
+    sql --> answer
+    sql <--> validator
+    retrieve <--> chroma
+    validator <--> duckdb
+    edgar --> sections --> chroma
+    xbrl --> metrics --> duckdb
+    classify & sql & answer -.-> ollama
+```
+
+- **Routes.** `classify` chooses `text`, `numbers`, `both` or `out_of_scope`. The `both` route runs `retrieve_text` first and `query_sql` after it. If the classifier fails, the flow goes straight to `answer`, which reports the error without calling the model.
+- **Protections.** The SQL the model writes goes through a validator (one `SELECT`, nothing that writes or reads files) and runs on a read-only DuckDB connection. The API adds a time limit to each request and a "not investment advice" notice to each answer.
+- **Local.** Dotted lines to Ollama are model calls. Embeddings and the reranker also run on your machine.
+
+The graph in detail, with its state, errors and retries: [`docs/agent_graph.md`](docs/agent_graph.md).
+
 ## Data
 
 - **Banks:** JPMorgan Chase (JPM), Bank of America (BAC), Citigroup (C), Goldman Sachs (GS), Morgan Stanley (MS) and Truist Financial (TFC).

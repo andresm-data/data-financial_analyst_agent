@@ -35,7 +35,7 @@ While a question is running, the buttons and the text box are disabled, so it is
 | Variable | Default | Meaning |
 |---|---|---|
 | `API_URL` | `http://127.0.0.1:8000` | Address of the API |
-| `API_TIMEOUT_SECONDS` | `250` | How long the page waits for an answer. Keep it a little above `REQUEST_TIMEOUT_SECONDS` of the API (240 by default), so the API is the one that stops, with its 504. |
+| `API_TIMEOUT_SECONDS` | `410` | How long the page waits for an answer. Keep it a little above `REQUEST_TIMEOUT_SECONDS` of the API (400 by default), so the API is the one that stops, with its 504. |
 
 They are read from the environment of the Streamlit process. The demo needs no key.
 
@@ -46,9 +46,9 @@ They are read from the environment of the Streamlit process. The demo needs no k
 - **Not a SQL console.** It shows the SQL the agent ran; it cannot run or edit SQL.
 - **No login.** It is for local use. Do not expose it on a network.
 - **It can be slow.** With `llama3.2:3b` on CPU an answer can take a few minutes. A question that
-  needs both text and figures is the slowest, and can reach the time limit on a busy machine. If
-  it does, start the API with a higher one, for example `REQUEST_TIMEOUT_SECONDS=400`, and the
-  demo with `API_TIMEOUT_SECONDS=410`.
+  needs both text and figures is the slowest. If it reaches the time limit, start the API with a
+  higher one (at most 600), for example `REQUEST_TIMEOUT_SECONDS=600`, and the demo with
+  `API_TIMEOUT_SECONDS=610`.
 
 ## Code
 

@@ -6,8 +6,10 @@ import httpx
 import pytest
 
 from financial_analyst_agent.demo import client
+from financial_analyst_agent.demo.examples import EXAMPLES
 from financial_analyst_agent.demo.text import escape_markdown
 from financial_analyst_agent.disclaimer import DISCLAIMER
+from tests.test_classifier import MAX_SIMILARITY, eval_questions, max_similarity
 
 ANSWER = {
     'answer': f'Net income was USD 1.5 billion.\n\n{DISCLAIMER}',
@@ -188,3 +190,12 @@ def test_health_from_something_that_is_not_the_api(transport):
 )
 def test_escape_markdown(text, expected):
     assert escape_markdown(text) == expected
+
+
+# =============================================================================
+# Preguntas de ejemplo
+def test_examples_are_not_evaluation_questions():
+    assert set(EXAMPLES) == {'text', 'numbers', 'both'}
+    questions = eval_questions()
+    for _, example in EXAMPLES.values():
+        assert max_similarity(example, questions)[0] <= MAX_SIMILARITY

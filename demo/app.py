@@ -14,6 +14,7 @@ import streamlit as st
 
 from financial_analyst_agent.api_models import MAX_QUESTION_CHARS, AskResponse, Source
 from financial_analyst_agent.demo import client
+from financial_analyst_agent.demo.examples import EXAMPLES
 from financial_analyst_agent.demo.text import escape_markdown
 
 TITLE = 'Financial Analyst Agent'
@@ -100,6 +101,17 @@ st.title(TITLE)
 st.caption(INTRO)
 st.caption(NO_MEMORY)
 health_place = st.empty()
+
+for column, (route, (label, question)) in zip(st.columns(len(EXAMPLES)), EXAMPLES.items()):
+    column.button(
+        label,
+        key=f'example_{route}',
+        help=question,
+        disabled=pending is not None,
+        on_click=queue_question,
+        args=(question,),
+        width='stretch',
+    )
 
 for past_question, past_result in st.session_state.history:
     show_question(past_question)

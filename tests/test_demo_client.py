@@ -134,7 +134,7 @@ def test_default_timeout_is_longer_than_the_one_of_the_api():
 
 
 @pytest.mark.parametrize(
-    'raw, expected', [('65', 65.0), ('', 250.0), ('abc', 250.0), ('-1', 250.0), ('nan', 250.0)]
+    'raw, expected', [('65', 65.0), ('', 410.0), ('abc', 410.0), ('-1', 410.0), ('nan', 410.0)]
 )
 def test_timeout_comes_from_the_environment(monkeypatch, raw, expected):
     monkeypatch.setenv(client.TIMEOUT_ENV, raw)

@@ -50,7 +50,7 @@ STARTUP_TIMEOUT = 180  # s: carga de embeddings, Chroma y reranker
 ASK_TIMEOUT = 600  # s: el modelo local en CPU puede tardar minutos
 # Límite del servidor (REQUEST_TIMEOUT_SECONDS) si no viene del entorno: en la
 # prueba de concurrencia una pregunta espera a la otra en Ollama (~3 min cada
-# una en CPU), así que se da más que los 240 s por defecto. Menor que ASK_TIMEOUT.
+# una en CPU), así que se da más que los 400 s por defecto. Menor que ASK_TIMEOUT.
 SERVER_TIMEOUT = '540'
 MAX_SIMILARITY = 0.8
 # El servidor mide solo `run_agent`; el cliente suma HTTP, validación y JSON.

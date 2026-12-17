@@ -350,15 +350,15 @@ def test_a_normal_request_is_not_affected_by_the_limit(client, calls, monkeypatc
 @pytest.mark.parametrize(
     'raw, expected',
     [
-        (None, 240.0),
-        ('', 240.0),
+        (None, 400.0),
+        ('', 400.0),
         ('0.2', 0.2),
         ('90', 90.0),
-        ('abc', 240.0),
-        ('0', 240.0),
-        ('-5', 240.0),
-        ('nan', 240.0),
-        ('inf', 240.0),
+        ('abc', 400.0),
+        ('0', 400.0),
+        ('-5', 400.0),
+        ('nan', 400.0),
+        ('inf', 400.0),
         ('9999', api.MAX_REQUEST_TIMEOUT),
     ],
 )
@@ -370,7 +370,8 @@ def test_the_limit_is_read_from_the_environment(monkeypatch, raw, expected):
     assert api.request_timeout_seconds() == expected
 
 
-@pytest.mark.parametrize('raw, expected', [(None, 240.0), ('30', 30.0)])
+# Por defecto (400 s) manda READ_TIMEOUT, que es menor.
+@pytest.mark.parametrize('raw, expected', [(None, llm.READ_TIMEOUT), ('30', 30.0)])
 def test_startup_caps_the_ollama_client_timeout_only_while_the_api_runs(
     calls, monkeypatch, raw, expected
 ):

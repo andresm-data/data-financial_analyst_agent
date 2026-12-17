@@ -7,8 +7,8 @@ tiempo del servidor. Los modelos de la respuesta son los de `api_models.py`.
 Variables de entorno (ninguna es una clave):
 
 - `API_URL`: dirección de la API (por defecto `http://127.0.0.1:8000`).
-- `API_TIMEOUT_SECONDS`: espera máxima de `ask` (250 s por defecto). Debe ser
-  algo mayor que `REQUEST_TIMEOUT_SECONDS` de la API (240 s por defecto), para
+- `API_TIMEOUT_SECONDS`: espera máxima de `ask` (410 s por defecto). Debe ser
+  algo mayor que `REQUEST_TIMEOUT_SECONDS` de la API (400 s por defecto), para
   que sea la API quien corte, con su 504.
 
 `ask` y `get_health` no lanzan por fallos de red ni por respuestas raras: los
@@ -28,7 +28,7 @@ from financial_analyst_agent.api_models import MAX_QUESTION_CHARS, AskResponse, 
 API_URL_ENV = 'API_URL'
 DEFAULT_API_URL = 'http://127.0.0.1:8000'
 TIMEOUT_ENV = 'API_TIMEOUT_SECONDS'
-DEFAULT_TIMEOUT = 250.0
+DEFAULT_TIMEOUT = 410.0
 CONNECT_TIMEOUT = 5.0
 HEALTH_TIMEOUT = 3.0
 

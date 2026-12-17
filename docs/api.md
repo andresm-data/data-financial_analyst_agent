@@ -144,10 +144,10 @@ profile's `api_key_env` is left out).
 - **One model request at a time.** Ollama answers requests one after another on this machine,
   so parallel `/ask` calls queue for the model; their `latency_ms` includes that wait. They do not
   mix: each run has its own `thread_id` and state (checked by `scripts/check_api.py`).
-- **Request time limit.** `REQUEST_TIMEOUT_SECONDS` (default 240, at most 600; invalid values fall
-  back to 240 with a warning in the log) bounds each `/ask` in two layers:
-  1. At startup the API caps the Ollama HTTP client timeout at that value
-     (`llm.set_read_timeout_cap`), so a model call that receives no data for that long is aborted
+- **Request time limit.** `REQUEST_TIMEOUT_SECONDS` (default 400, at most 600; invalid values fall
+  back to 400 with a warning in the log) bounds each `/ask` in two layers:
+  1. At startup the API caps the Ollama HTTP client timeout at that value, or at `READ_TIMEOUT`
+     (300 s) if that is lower, as with the default (`llm.set_read_timeout_cap`), so a model call that receives no data for that long is aborted
      by the client and Ollama stops generating when the connection closes. `run_agent` and the
      evaluation scripts never call it and keep `READ_TIMEOUT` (300 s). The read timeout bounds the
      silence between streamed tokens, not the whole call.
@@ -162,12 +162,14 @@ profile's `api_key_env` is left out).
   that `run_sql` opens and closes inside the tool); they are `SELECT ... LIMIT` on a small table
   and take milliseconds.
 
-  **Why 240 s.** The first default, 60 s, was below the measured latency on CPU. In the saved
+  **Why 400 s.** The first default, 60 s, was below the measured latency on CPU. In the saved
   benchmarks (warm model, 40 questions), `eval/results/local.csv` has median 107.6 s, p95 155.6 s
   and max 192.6 s (39 of 40 over 60 s), and `local_alt.csv` median 125.2 s, p95 172.0 s, max
   201.0 s (40 of 40). Warming the model up at startup would not help: those runs were already
-  warm. 240 s is above the measured max, with margin. The cost: a request that really hangs takes
-  up to 4 minutes to get its 504, and an abandoned thread can keep the model busy longer. With a
+  warm. The second default, 240 s, was above that max but too close for the `both` route on a busy
+  machine: on 2026-12-17 the mixed example of the demo took 203 s and 219 s when it finished, and got
+  a 504 twice (once while another request was using the model). 400 s leaves margin. The cost: a
+  request that really hangs can take up to 400 s to get its 504, and an abandoned thread can keep the model busy longer. With a
   GPU, lower it (for example `REQUEST_TIMEOUT_SECONDS=60`).
 - **Slow on CPU.** With llama3.2:3b on CPU a question takes about 30 s (refusal) to 2 min (figures).
 

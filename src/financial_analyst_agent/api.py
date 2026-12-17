@@ -15,7 +15,7 @@ Decisiones (ver docs/api.md):
   propio de `AGENT_WORKERS` hilos, así que el servidor sigue atendiendo `/health`
   mientras el modelo responde. DuckDB es seguro entre hilos aquí: la herramienta
   SQL abre una conexión de solo lectura por consulta (`sql/tool.run_sql`).
-- Límite por petición: `REQUEST_TIMEOUT_SECONDS` (240 s por defecto, máximo
+- Límite por petición: `REQUEST_TIMEOUT_SECONDS` (400 s por defecto, máximo
   `MAX_REQUEST_TIMEOUT`), en dos capas. (a) Al arrancar se acota con ese valor el
   tiempo de espera del cliente HTTP de Ollama (`llm.set_read_timeout_cap`), para
   que una llamada sin datos se corte de verdad. (b) `asyncio.wait_for` da un 504
@@ -74,9 +74,9 @@ TIMED_OUT = 'Request timed out: the agent did not answer in time. Please try aga
 # Límite por petición (segundos). Se lee en cada petición; el cliente de Ollama
 # se acota con el valor que había al arrancar.
 TIMEOUT_ENV = 'REQUEST_TIMEOUT_SECONDS'
-# 240 s: por encima de la latencia máxima medida en CPU (192,6 s en
-# eval/results/local.csv, 201,0 s en local_alt.csv), con margen. Ver docs/api.md.
-DEFAULT_REQUEST_TIMEOUT = 240.0
+# 400 s: con 240 s, una pregunta de la ruta `both` daba 504 en una CPU cargada
+# (203 y 219 s cuando terminó a tiempo). Ver docs/api.md.
+DEFAULT_REQUEST_TIMEOUT = 400.0
 MAX_REQUEST_TIMEOUT = 600.0
 # Hilos que ejecutan el agente a la vez (incluidos los que siguen tras un 504).
 AGENT_WORKERS = 4

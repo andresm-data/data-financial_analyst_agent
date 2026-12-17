@@ -1,4 +1,5 @@
-PYTHON ?= .venv/bin/python
+# Works wherever Poetry keeps the virtualenv (in the project or in its cache).
+PYTHON ?= poetry run python
 
 .PHONY: data test
 

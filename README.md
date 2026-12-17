@@ -2,16 +2,110 @@
 
 [![CI](https://github.com/andresm-data/data-financial_analyst_agent/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/andresm-data/data-financial_analyst_agent/actions/workflows/ci.yml)
 
-A local AI assistant that answers questions about the annual reports (10-K) of six large US banks and about their yearly figures. Everything runs on your machine: the language model is served by Ollama, the embeddings run on CPU, and no data leaves the computer.
+Ask questions in plain English about the annual reports (10-K) of six large US banks, and see where each answer comes from.
 
-It has two parts that answer different kinds of questions:
+**The problem.** A bank's 10-K is a very long document that mixes pages of text with tables of figures. Some questions need the text ("which cyber risks does the bank describe?"), others need an exact number for a year, and many need both. Looking for this by hand is slow, and it is easy to take a figure from the wrong year, the wrong unit or the wrong table.
 
-| Question type | Example | How it is answered |
-|---|---|---|
-| Text in the 10-K | "How does Morgan Stanley describe its liquidity coverage ratio?" | **RAG**: hybrid search over the 10-K sections, reranking, and an answer with a checked quote and its source |
-| Figures | "What was Truist's percentage change in total assets from 2019 to 2023?" | **Text-to-SQL**: the model writes a DuckDB query, which is validated and run read-only |
+**The solution.** This project is a local AI agent that first decides what kind of question it got. For text, it searches the 10-K sections and answers from the excerpts it finds. For figures, it writes a SQL query on a small database built from official SEC data. For mixed questions, it does both. Each answer comes with its route, the 10-K sections used and the SQL that ran, so you can check it.
 
-The agent that picks between the two parts is not built yet; today each part runs on its own.
+**Who it helps.** Analysts and students who want to explore bank 10-Ks and check the source of what they read.
+
+This is a portfolio project, not investment advice. It runs on your own machine: the language model is served by Ollama, and no API key is needed. Answers can be wrong, so check them against the sources.
+
+## Architecture
+
+```mermaid
+flowchart TB
+    user([User])
+
+    subgraph service["Service (127.0.0.1 only)"]
+        demo["Streamlit demo"]
+        api["FastAPI, POST /ask<br/>timeout, disclaimer"]
+    end
+
+    subgraph agent["Agent (LangGraph)"]
+        classify{"classify"}
+        retrieve["retrieve_text<br/>hybrid search + rerank"]
+        sql["query_sql<br/>writes one SELECT"]
+        validator["SQL validator<br/>+ read-only connection"]
+        answer["answer"]
+        refuse["refuse<br/>fixed message"]
+    end
+
+    subgraph ingest["Ingestion (run once)"]
+        edgar[("SEC EDGAR<br/>10-K filings")]
+        xbrl[("SEC XBRL<br/>company facts")]
+        sections["Risk Factors and MD&A<br/>split into chunks"]
+        metrics["6 yearly metrics<br/>per bank"]
+    end
+
+    chroma[("Chroma<br/>10-K chunks")]
+    duckdb[("DuckDB<br/>financials table")]
+    ollama["Ollama<br/>llama3.2:3b"]
+
+    user --> demo --> api --> classify
+    classify -- "text, both" --> retrieve
+    classify -- numbers --> sql
+    classify -- out_of_scope --> refuse
+    classify -. "classifier failed" .-> answer
+    retrieve -- text --> answer
+    retrieve -- both --> sql
+    sql --> answer
+    sql <--> validator
+    retrieve <--> chroma
+    validator <--> duckdb
+    edgar --> sections --> chroma
+    xbrl --> metrics --> duckdb
+    classify & sql & answer -.-> ollama
+```
+
+- **Routes.** `classify` chooses `text`, `numbers`, `both` or `out_of_scope`. The `both` route runs `retrieve_text` first and `query_sql` after it. If the classifier fails, the flow goes straight to `answer`, which reports the error without calling the model.
+- **Protections.** The SQL the model writes goes through a validator (one `SELECT`, nothing that writes or reads files) and runs on a read-only DuckDB connection. The API adds a time limit to each request and a "not investment advice" notice to each answer.
+- **Local.** Dotted lines to Ollama are model calls. Embeddings and the reranker also run on your machine.
+
+The graph in detail, with its state, errors and retries: [`docs/agent_graph.md`](docs/agent_graph.md).
+
+## Quick start
+
+**Prerequisites:** Python 3.14, [Poetry](https://python-poetry.org/) 2.x and [Ollama](https://ollama.com/download), running. You also need about 6 GB of free disk space (Python packages, models and data). A GPU is not needed. On Linux, one dependency may be compiled from source, which needs a C/C++ compiler.
+
+From the root of the cloned repo, in four steps (seven commands, plus one variable to set):
+
+**1. Install the project and the demo**
+
+```bash
+poetry install --with demo
+```
+
+**2. Download the language model** (about 2 GB)
+
+```bash
+ollama pull llama3.2:3b
+```
+
+**3. Build the data** (`data/` is not in the repo). The SEC asks every client to identify itself, so use your own name and email:
+
+```bash
+export SEC_USER_AGENT="Your Name you@example.com"
+poetry run run_all        # download the 10-Ks and figures, extract sections, build DuckDB
+poetry run chunks         # split the sections into chunks
+poetry run index_chunks   # build the Chroma index (about 15 minutes on CPU)
+```
+
+**4. Start the API and the demo**, each in its own terminal
+
+```bash
+poetry run uvicorn financial_analyst_agent.api:app   # http://127.0.0.1:8000
+poetry run streamlit run demo/app.py                 # http://127.0.0.1:8501
+```
+
+Open http://127.0.0.1:8501 and try one of the example buttons. The first start of the API downloads the reranker model (about 1 GB). On CPU, an answer can take a few minutes. More about the page: [`docs/demo.md`](docs/demo.md).
+
+You can also keep the settings in a file: copy `src/financial_analyst_agent/.env.example` to `src/financial_analyst_agent/.env` (git ignores it). To run the API and Ollama in containers instead, see [Docker Compose](#docker-compose) and [`docs/docker.md`](docs/docker.md).
+
+## Project status
+
+Ready: the data pipeline, the agent with its four routes, the HTTP API, the Streamlit demo, Docker Compose, the test suite and CI. Coming next in this README: results and known limitations.
 
 ## Data
 
@@ -19,7 +113,7 @@ The agent that picks between the two parts is not built yet; today each part run
 - **Text:** the 3 most recent 10-K filings of each bank (fiscal years 2023–2025, 18 files) from SEC EDGAR, split into the *Risk Factors* and *Management's Discussion and Analysis* sections.
 - **Figures:** `data/processed/finance.duckdb`, one table `financials` with 660 rows: 6 metrics (revenues, net income, assets, liabilities, stockholders' equity, deposits) for fiscal years 2006–2025, from the SEC XBRL "company facts" API. Amounts are in whole US dollars. See [`docs/schema.md`](docs/schema.md).
 
-Nothing under `data/` is versioned. `make data` rebuilds it from scratch.
+Nothing under `data/` is versioned. The commands of the [Quick start](#quick-start) rebuild it from scratch.
 
 ## How it works
 
@@ -35,31 +129,9 @@ Nothing under `data/` is versioned. `make data` rebuilds it from scratch.
 3. The database is opened with `read_only=True` and `enable_external_access=False`.
 4. If the query fails, the error is sent back to the model for a corrected query (at most 2 retries). Security rejections are never retried.
 
-## Requirements
-
-- Python 3.14 and [Poetry](https://python-poetry.org/) 2.x
-- [Ollama](https://ollama.com/download) with `llama3.2:3b` (about 2 GB). `qwen2.5:3b` is also needed if you run the RAGAS evaluation.
-- About 4 GB of free RAM for the evaluation runs (reranker plus model). A GPU is not needed: PyTorch is installed from the CPU index.
-
-## Setup
-
-```bash
-poetry install
-ollama pull llama3.2:3b
-cp src/financial_analyst_agent/.env.example src/financial_analyst_agent/.env
-```
-
-In `src/financial_analyst_agent/.env`, set `SEC_USER_AGENT` to your name and email (the SEC requires it to download filings). Set `OLLAMA_BASE_URL` only if Ollama does not run on `http://localhost:11434`. The `.env` file is ignored by git.
-
-Then build the data and the index:
-
-```bash
-make data                     # download 10-Ks, extract sections, load DuckDB (~1 min)
-poetry run chunks             # split sections into chunks
-poetry run index_chunks       # embed chunks into Chroma (~14 min on CPU)
-```
-
 ## Usage
+
+Each part can also run on its own, without the agent:
 
 ```bash
 poetry run ask                                        # RAG: 5 sample questions with sources
@@ -90,20 +162,20 @@ curl -s http://127.0.0.1:8000/health
 docker compose down                                 # stops both; keeps data/ and the model volumes
 ```
 
-`data/` is not in git: a clean clone starts in degraded mode and `/health` lists what is missing in `missing`. Build the data on the host with the commands in [Setup](#setup), then `docker compose restart api`. Without Docker, run the API with `poetry run uvicorn financial_analyst_agent.api:app` and a local Ollama. Mounts, first-start times and clean-clone notes: [`docs/docker.md`](docs/docker.md).
+`data/` is not in git: a clean clone starts in degraded mode and `/health` lists what is missing in `missing`. Build the data on the host with step 3 of the [Quick start](#quick-start) (after `poetry install`), then `docker compose restart api`. Without Docker, run the API with `poetry run uvicorn financial_analyst_agent.api:app` and a local Ollama. Mounts, first-start times and clean-clone notes: [`docs/docker.md`](docs/docker.md).
 
 ## Evaluation and checks
 
 ```bash
-make test                                    # unit tests (pytest, no network or data needed; see docs/testing.md)
+poetry run pytest                            # unit tests (no network or data needed; see docs/testing.md)
 poetry run python scripts/check_sql_safety.py # 40 safety cases for the SQL tool
 poetry run python scripts/check_api.py       # starts the API and checks /ask and /health end to end
 poetry run rag_eval                          # retrieval hit@5 / MRR and answer grading
-poetry run ragas_eval                        # RAGAS faithfulness and answer relevancy
+poetry run ragas_eval                        # RAGAS faithfulness and answer relevancy (needs `ollama pull qwen2.5:3b`)
 poetry run python eval/run_figure_queries.py # rerun the SQL behind the figure answers
 ```
 
-`eval/questions.csv` holds 40 evaluation questions: 25 about text and 15 about figures, whose expected answers come from hand-written SQL (`eval/figure_questions.sql`). These questions are kept out of prompts and test scripts so the measurements stay honest. Results are in [`docs/results.md`](docs/results.md), and the work log with failures and open issues is in [`docs/notes.md`](docs/notes.md).
+`eval/questions.csv` holds 45 questions: 25 about text, 15 about figures and 5 control questions. The expected answers of the figure questions come from hand-written SQL (`eval/figure_questions.sql`). These questions are kept out of prompts and test scripts so the measurements stay honest. Results are in [`docs/results.md`](docs/results.md), and the work log with failures and open issues is in [`docs/notes.md`](docs/notes.md).
 
 ## Project layout
 
@@ -116,9 +188,11 @@ src/financial_analyst_agent/
   agent/       LangGraph agent: classifier, tools, answer, limits, approval
   api.py       FastAPI app: POST /ask and GET /health
   api_models.py  request and response models of the API
+  demo/        API client and example questions of the demo (no Streamlit)
   llm.py       chat model profiles (config/models.yaml)
   embeddings.py
-docs/          schema, results, work notes, Docker
+demo/app.py    Streamlit chat page, a client of the API
+docs/          schema, results, work notes, Docker, demo
 Dockerfile, docker-compose.yml   API image and the api + ollama stack
 eval/          evaluation questions and their SQL answers
 scripts/       reusable checks (SQL safety, API)

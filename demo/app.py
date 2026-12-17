@@ -8,9 +8,11 @@ un solo sitio. Mientras hay una pendiente, las entradas quedan desactivadas y
 `queue_question` ignora otra pregunta, para no enviar dos a la vez.
 """
 
+from pathlib import PurePosixPath
+
 import streamlit as st
 
-from financial_analyst_agent.api_models import MAX_QUESTION_CHARS
+from financial_analyst_agent.api_models import MAX_QUESTION_CHARS, AskResponse, Source
 from financial_analyst_agent.demo import client
 from financial_analyst_agent.demo.text import escape_markdown
 
@@ -21,6 +23,13 @@ INTRO = (
 )
 NO_MEMORY = 'Each question is answered on its own: the agent does not remember earlier messages.'
 WAITING = 'The agent is working. On CPU this can take a few minutes...'
+ROUTE_LABELS = {
+    'text': '`text` (10-K excerpts)',
+    'numbers': '`numbers` (SQL on the figures table)',
+    'both': '`both` (10-K excerpts and SQL)',
+    'out_of_scope': '`out_of_scope` (the agent does not answer this kind of question)',
+}
+NO_ROUTE = 'none (the question could not be classified)'
 
 
 # =============================================================================
@@ -45,6 +54,30 @@ def show_result(result: client.AskResult) -> None:
         st.error(result.message)
         return
     st.markdown(escape_markdown(result.response.answer))
+    show_details(result.response)
+
+
+def show_details(response: AskResponse) -> None:
+    """Ruta, fuentes, SQL y latencia, tal como los devuelve la API."""
+    with st.expander('Details'):
+        st.markdown(f'**Route:** {ROUTE_LABELS.get(response.route, NO_ROUTE)}')
+        if response.sources:
+            # Varios fragmentos pueden salir de la misma sección: una línea por sección.
+            lines = dict.fromkeys(source_line(source) for source in response.sources)
+            st.markdown('\n'.join(['**Sources:**', '', *lines]))
+        else:
+            st.markdown('**Sources:** no 10-K excerpts were used.')
+        if response.sql:
+            st.markdown('**SQL:**')
+            st.code(response.sql, language='sql')
+        st.markdown(f'**Latency:** {response.latency_ms / 1000:.1f} s')
+
+
+def source_line(source: Source) -> str:
+    text = f'- {source.company}, FY{source.year}, {source.section}'
+    if source.source_file:
+        text += f' ({PurePosixPath(source.source_file).name})'
+    return escape_markdown(text)
 
 
 def show_health(place) -> None:

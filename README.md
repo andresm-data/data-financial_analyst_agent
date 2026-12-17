@@ -2,16 +2,15 @@
 
 [![CI](https://github.com/andresm-data/data-financial_analyst_agent/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/andresm-data/data-financial_analyst_agent/actions/workflows/ci.yml)
 
-A local AI assistant that answers questions about the annual reports (10-K) of six large US banks and about their yearly figures. Everything runs on your machine: the language model is served by Ollama, the embeddings run on CPU, and no data leaves the computer.
+Ask questions in plain English about the annual reports (10-K) of six large US banks, and see where each answer comes from.
 
-It has two parts that answer different kinds of questions:
+**The problem.** A bank's 10-K is a very long document that mixes pages of text with tables of figures. Some questions need the text ("which cyber risks does the bank describe?"), others need an exact number for a year, and many need both. Looking for this by hand is slow, and it is easy to take a figure from the wrong year, the wrong unit or the wrong table.
 
-| Question type | Example | How it is answered |
-|---|---|---|
-| Text in the 10-K | "How does Morgan Stanley describe its liquidity coverage ratio?" | **RAG**: hybrid search over the 10-K sections, reranking, and an answer with a checked quote and its source |
-| Figures | "What was Truist's percentage change in total assets from 2019 to 2023?" | **Text-to-SQL**: the model writes a DuckDB query, which is validated and run read-only |
+**The solution.** This project is a local AI agent that first decides what kind of question it got. For text, it searches the 10-K sections and answers from the excerpts it finds. For figures, it writes a SQL query on a small database built from official SEC data. For mixed questions, it does both. Each answer comes with its route, the 10-K sections used and the SQL that ran, so you can check it.
 
-The agent that picks between the two parts is not built yet; today each part runs on its own.
+**Who it helps.** Analysts and students who want to explore bank 10-Ks and check the source of what they read.
+
+This is a portfolio project, not investment advice. It runs on your own machine: the language model is served by Ollama, and no API key is needed. Answers can be wrong, so check them against the sources.
 
 ## Architecture
 

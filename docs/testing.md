@@ -7,7 +7,7 @@ download, so they give the same result on a laptop and in CI.
 ## Run them
 
 ```bash
-poetry install --with dev        # pytest, pytest-cov, httpx (FastAPI's TestClient) and ruff
+poetry install --with dev,demo   # pytest, pytest-cov, httpx (FastAPI's TestClient), ruff and Streamlit
 poetry run pytest                # whole suite with coverage (same as `make test`)
 poetry run pytest --no-cov -q    # quicker output, no coverage table
 poetry run pytest tests/test_routing.py -k numbers   # one file, or the tests that match a name
@@ -26,6 +26,7 @@ about 7 s (about 17 s with Poetry startup and coverage).
 | Routing and nodes | `test_routing.py`, `test_agent_graph.py`, `test_classifier.py`, `test_agent_answer.py` | Every route in `ROUTES` has a destination. The node order of each route is checked with `stream`. A classifier failure (invalid route, unparseable output, model down) ends in `classify -> answer` with the error. `refuse` and answers without context do not call the model. |
 | Agent limits and failures | `test_agent_run.py`, `test_agent_failures.py`, `test_agent_approval.py` | One retry for transient errors only. A low `recursion_limit` gives a clear message instead of `GraphRecursionError`. SQL repair stops after two retries. Tool failures are reported without invented figures. Human approval pauses and resumes. |
 | API | `test_api.py`, `test_api_models.py` | `TestClient` runs the real `lifespan`. `/health` does not call the model. `/ask` returns a valid `AskResponse` through the real agent with fake models. Bad input gets 422, a wrong method 405, a missing graph 503, and an unexpected error a generic 500 without tracebacks or paths. |
+| Demo | `test_demo_client.py`, `test_demo_app.py` | The API client with `httpx.MockTransport`: a good answer, each error code, API down, malformed response; `$` escaping; example questions not similar to the evaluation set. A smoke test of the page with Streamlit's `AppTest` (skipped if the `demo` group is not installed). |
 | Ingestion, RAG, eval | other `test_*.py` | HTML to text, sections, tables, retrieval, reranking, grounding, pricing, benchmark helpers. |
 | Test harness | `test_harness.py` | The network lock, the clean environment and the fake models themselves. |
 
@@ -95,7 +96,7 @@ evaluation questions, and they never send those questions to a model.
 1. Installs Poetry 2.4.1 with `pipx` and Python 3.14 with `actions/setup-python` (Poetry
    cache keyed on `poetry.lock`).
 2. `poetry check --lock`: fails if `poetry.lock` is out of date with `pyproject.toml`.
-3. `poetry install --with dev`.
+3. `poetry install --with dev,demo` (the `demo` group is Streamlit, for the smoke test of the page).
 4. `poetry run ruff check .` (rules `E`, `F`, `I`, `B`; settings in `[tool.ruff]`).
 5. `poetry run ruff format --check .`
 6. `poetry run pytest`
@@ -113,7 +114,7 @@ From a fresh clone (no `data/`, no `.env`), with the same commands in the same o
 ```bash
 git clone --branch <branch> <repo> /path/to/clean-clone && cd /path/to/clean-clone
 poetry check --lock
-poetry install --with dev
+poetry install --with dev,demo
 export OLLAMA_HOST=http://127.0.0.1:1 OLLAMA_BASE_URL=http://127.0.0.1:1 LANGFUSE_TRACING_ENABLED=false
 env -u OPENAI_API_KEY poetry run ruff check .
 env -u OPENAI_API_KEY poetry run ruff format --check .

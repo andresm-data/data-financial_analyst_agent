@@ -1,0 +1,13 @@
+# Streamlit demo (demo/app.py). Local only and without telemetry. No secrets here.
+[server]
+address = "127.0.0.1"
+port = 8501
+showEmailPrompt = false
+
+[browser]
+gatherUsageStats = false
+
+[client]
+# Exceptions go to the terminal, never to the page.
+showErrorDetails = "none"
+toolbarMode = "minimal"
